@@ -30,3 +30,8 @@ lecture:
 autorise:
   eden: false            # pas d'internet, et les images ne sortent pas
   mlflow_partage: false  # MLflow de LS3 seulement
+
+chaine:
+  racine: <dossier>                          # dossier de travail, relatif au prefixe
+  divergences:
+    fichier_recu: <fichier des divergences recu>

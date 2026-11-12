@@ -1,0 +1,18 @@
+# Reglages de la chaine complete (des zips recus au fichier au format Fiqual).
+# Chemins relatifs au dossier de travail "racine", lui-meme relatif au bucket et au prefixe de la plateforme.
+# Ce qui depend de la plateforme (racine, noms des fichiers recus) se met dans configs/environnements/<plateforme>.yaml,
+# section "chaine". Rien n'est ecrit en dur dans le code.
+racine: ""
+resultats: "resultats/LS{lot:02d}"          # chaque etape ecrit dans resultats/LSNN/<etape>/ (+ manifeste.json)
+
+ingestion:
+  motif_zips: "BIE26{lot:02d}"              # les zips recus du lot contiennent ce motif dans leur nom
+  dossier_zips: ""                          # ou sont deposes les zips recus (relatif a racine)
+  dossier_images: "images/LS{lot:02d}"      # ou sont decompressees les images
+  types_logement: [IDE, ADR, TABA, TABB, TABC, TABD, LOG]   # les 7 images d'une feuille de logement
+  type_par_logement: ADR                    # une seule image de ce type par feuille : sert a compter les feuilles
+
+divergences:
+  fichier_recu: ""                          # le fichier des divergences recu (tous les lots), relatif a racine
+  colonne_lot: LS
+  sortie: "references/divergences_LS{lot:02d}/divergences_LS{lot:02d}.xlsx"
