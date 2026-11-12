@@ -50,34 +50,67 @@ def version_code() -> str:
         return "inconnue"
 
 
+def en_json(x):
+    """La forme qu'aura x une fois relu depuis le manifeste (tuples -> listes...)."""
+    return json.loads(json.dumps(x, ensure_ascii=False, default=str))
+
+
 class Etape:
-    """Une etape de la chaine. Les sous-classes definissent nom, entrees() et executer()."""
+    """Une etape de la chaine. Les sous-classes definissent nom, entrees() et executer().
+
+    espace : dossier ou vont toutes les sorties (ex. "simulation") ; les entrees recues restent les originaux.
+    limite : ne traiter que les N premiers bulletins (essai court) ; garde dans le manifeste.
+    """
 
     nom = "etape"
+    limitable = True     # False : l'etape traite toujours tout le lot (ingestion, divergences)
+    bloquante = True     # False : un statut a_verifier n'arrete pas la chaine (etapes d'evaluation)
 
-    def __init__(self, lot: int, fs=None, cfg: dict | None = None, essai: bool = False, refaire: bool = False):
+    def __init__(self, lot: int, fs=None, cfg: dict | None = None, essai: bool = False, refaire: bool = False,
+                 espace: str | None = None, limite: int | None = None):
         self.lot, self.essai, self.refaire = lot, essai, refaire
+        self.limite = limite if self.limitable else None
         self.cfg = cfg if cfg is not None else configuration()
         self.fs = fs if fs is not None else connexion()
         self.racine = self.cfg["racine_complete"]
+        self.espace = str(self.cfg.get("espace", "") if espace is None else espace).strip("/")
+
+    def autre(self, classe):
+        """Une autre etape du meme lot, avec les memes reglages (pour lire ses sorties)."""
+        return classe(self.lot, fs=self.fs, cfg=self.cfg, espace=self.espace, limite=self.limite)
 
     # ---- chemins ----
     def chemin(self, relatif: str) -> str:
+        """Un chemin d'ENTREE (fichiers recus) : jamais dans l'espace."""
         relatif = relatif.format(lot=self.lot).strip("/")
         return f"{self.racine}/{relatif}" if relatif else self.racine
 
+    def chemin_sortie(self, relatif: str) -> str:
+        """Un chemin de SORTIE : dans l'espace s'il y en a un."""
+        relatif = relatif.format(lot=self.lot).strip("/")
+        return self.chemin(f"{self.espace}/{relatif}" if self.espace else relatif)
+
+    @staticmethod
+    def s3(chemin: str) -> str:
+        return "s3://" + chemin.strip("/")
+
     @property
     def sortie(self) -> str:
-        return self.chemin(f"{self.cfg['resultats']}/{self.nom}")
+        return self.chemin_sortie(f"{self.cfg['resultats']}/{self.nom}")
 
     @property
     def manifeste_chemin(self) -> str:
         return f"{self.sortie}/manifeste.json"
 
+    def manifeste_de(self, classe) -> str:
+        return self.autre(classe).manifeste_chemin
+
     # ---- signature des entrees : taille et empreinte du stockage ----
     def signature(self, chemins: list[str]) -> dict:
         sig = {}
         for c in sorted(chemins):
+            if not self.fs.exists(c):
+                raise SystemExit(f"[{self.nom}] entree absente : {c}\n  -> lancer d'abord l'etape qui la produit")
             i = self.fs.info(c)
             sig[c] = {"taille": i.get("size"), "empreinte": str(i.get("ETag") or i.get("LastModified") or "")}
         return sig
@@ -92,6 +125,11 @@ class Etape:
         """Fait le travail ; renvoie (comptes, controles). Les controles sont des booleens."""
         raise NotImplementedError
 
+    def ecrire(self, chemin: str, octets: bytes) -> None:
+        if not chemin.startswith(self.racine + "/"):
+            raise SystemExit(f"[{self.nom}] refus : on n'ecrit que sous la racine de travail ({chemin})")
+        self.fs.pipe(chemin, octets)
+
     # ---- manifeste ----
     def manifeste(self) -> dict | None:
         if not self.fs.exists(self.manifeste_chemin):
@@ -100,7 +138,8 @@ class Etape:
 
     def deja_faite(self, sig: dict) -> bool:
         m = self.manifeste()
-        return bool(m) and m.get("statut") == "ok" and m.get("entrees") == sig
+        return (bool(m) and m.get("statut") == "ok" and m.get("entrees") == sig
+                and m.get("reglages") == en_json(self.reglages()) and m.get("limite") == self.limite)
 
     def lancer(self) -> dict:
         sig = self.signature(self.entrees())
@@ -110,12 +149,12 @@ class Etape:
         t0 = time.time()
         comptes, controles = self.executer()
         m = {"etape": self.nom, "lot": self.lot, "date": datetime.now().isoformat(timespec="seconds"),
-             "duree_s": round(time.time() - t0, 1), "essai": self.essai, "version_code": version_code(),
-             "statut": "ok" if all(controles.values()) else "a_verifier",
-             "entrees": sig, "reglages": self.reglages(), "comptes": comptes, "controles": controles}
+             "duree_s": round(time.time() - t0, 1), "essai": self.essai, "espace": self.espace, "limite": self.limite,
+             "version_code": version_code(), "statut": "ok" if all(controles.values()) else "a_verifier",
+             "entrees": sig, "reglages": en_json(self.reglages()), "comptes": en_json(comptes), "controles": controles}
         for k, v in controles.items():
             print(f"[{self.nom}]   {'OK ' if v else 'NON'} {k}")
         if not self.essai:
-            self.fs.pipe(self.manifeste_chemin, json.dumps(m, ensure_ascii=False, indent=1).encode())
+            self.ecrire(self.manifeste_chemin, json.dumps(m, ensure_ascii=False, indent=1).encode())
             print(f"[{self.nom}] manifeste : {self.manifeste_chemin} (statut {m['statut']})")
         return m

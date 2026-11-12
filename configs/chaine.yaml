@@ -1,10 +1,15 @@
-# Reglages de la chaine complete (des zips recus au fichier au format Fiqual).
+# Reglages de la chaine complete : des zips recus au fichier au format Fiqual.
+#   python -m mesure_qualite.chaine tout --lot N            (travail normal)
+#   python -m mesure_qualite.chaine tout --lot N --espace simulation   (toutes les sorties sous simulation/)
 # Chemins relatifs au dossier de travail "racine", lui-meme relatif au bucket et au prefixe de la plateforme.
 # Ce qui depend de la plateforme (racine, noms des fichiers recus) se met dans configs/environnements/<plateforme>.yaml,
 # section "chaine". Rien n'est ecrit en dur dans le code.
 racine: ""
+espace: ""                                  # vide : travail normal ; sinon un dossier ou vont TOUTES les sorties
 resultats: "resultats/LS{lot:02d}"          # chaque etape ecrit dans resultats/LSNN/<etape>/ (+ manifeste.json)
+annee_collecte: 2026
 
+# 1. ingestion : zips recus -> images
 ingestion:
   motif_zips: "BIE26{lot:02d}"              # les zips recus du lot contiennent ce motif dans leur nom
   dossier_zips: ""                          # ou sont deposes les zips recus (relatif a racine)
@@ -12,7 +17,48 @@ ingestion:
   types_logement: [IDE, ADR, TABA, TABB, TABC, TABD, LOG]   # les 7 images d'une feuille de logement
   type_par_logement: ADR                    # une seule image de ce type par feuille : sert a compter les feuilles
 
+# 1 bis. divergences (pour l'evaluation seulement)
 divergences:
   fichier_recu: ""                          # le fichier des divergences recu (tous les lots), relatif a racine
   colonne_lot: LS
   sortie: "references/divergences_LS{lot:02d}/divergences_LS{lot:02d}.xlsx"
+
+# 2a. decoupe : les blocs dont les sujets ont besoin (module decoupage, inchange)
+decoupe:
+  formulaire: BI
+  gabarit: BI_2025
+  suffixe: BI
+  sortie: "decoupes/LS{lot:02d}/BI"
+  paralleles: 4
+  part_recalee_min: 0.9                     # en dessous : statut a_verifier
+
+# 2b. lecture : un lecteur, choisi ici ; les autres etapes ne dependent pas du lecteur
+lecture:
+  lecteur: gemma4
+  lecteurs:
+    gemma4: {fournisseur: interne, modele: insee-gemma-4-26B-A4B-it}
+  version: V1                               # consigne donnee au modele (lecture/consignes.py)
+  sujets: [identite]
+  paralleles: 1
+  pause_s: 1.3                              # limite du service : environ 50 appels par periode
+  duree_max_minutes: 600
+  cache: ""                                 # vide : resultats/LSNN/lecture/cache ; sinon un dossier (relatif a racine)
+  part_json_min: 0.95
+
+# 3. consignes de saisie (lecture/saisie.py), puis listes de l'Insee, regle prudente
+consignes:
+  listes:                                   # champ -> liste (relative a racine) ; NOM : pas de liste (perd plus qu'il ne gagne)
+    PRENOM: ressources/listes/prenoms-2024-nat_csv.zip
+
+# 4. fiqual : une ligne de type 3 par bulletin individuel
+fiqual:
+  type_ligne: "3"
+  separateur: "|"
+  nb_colonnes: 76                           # provisoire, a confirmer avec le dessin d'enregistrement
+  colonnes: {NOM: 11, PRENOM: 12}
+  nom_fichier: "FIQUAL_LS{lot:02d}_chaine.txt"
+  abstentions_en_blanc: true                # VIDE, ILLISIBLE -> blanc dans le fichier, et liste a_verifier
+
+# 5. controle : le Fiqual produit compare au Fiqual recu (si la campagne en a un)
+controle:
+  campagne: "LS{lot:02d}"                   # campagne de configs/campagnes.yaml (ou de l'environnement)

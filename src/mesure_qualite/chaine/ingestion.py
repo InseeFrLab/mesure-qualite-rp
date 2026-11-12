@@ -18,10 +18,11 @@ def suffixe(nom: str) -> str:
 
 class Ingestion(Etape):
     nom = "ingestion"
+    limitable = False
 
     @property
     def dossier_images(self) -> str:
-        return self.chemin(self.reglages()["dossier_images"])
+        return self.chemin_sortie(self.reglages()["dossier_images"])
 
     def entrees(self) -> list[str]:
         r = self.reglages()
@@ -52,7 +53,7 @@ class Ingestion(Etape):
                         sautees += 1
                         continue
                     if not self.essai:
-                        self.fs.pipe(f"{cible}/{fichier}", z.read(info))
+                        self.ecrire(f"{cible}/{fichier}", z.read(info))
                         deja.add(fichier)
                     n += 1
             ecrites += n

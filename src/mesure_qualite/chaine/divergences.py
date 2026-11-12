@@ -27,6 +27,8 @@ def lire_csv(octets: bytes) -> pd.DataFrame:
 
 class Divergences(Etape):
     nom = "divergences"
+    limitable = False
+    bloquante = False
 
     def entrees(self) -> list[str]:
         f = self.reglages().get("fichier_recu", "")
@@ -43,11 +45,11 @@ class Divergences(Etape):
         d = d[d[col].str.strip().str.lstrip("0") == str(self.lot)].copy()
         if "VALEUR_PMQ" not in d.columns:
             d["VALEUR_PMQ"] = ""
-        sortie = self.chemin(self.reglages()["sortie"])
+        sortie = self.chemin_sortie(self.reglages()["sortie"])
         if not self.essai:
             tampon = io.BytesIO()
             d.to_excel(tampon, index=False)
-            self.fs.pipe(sortie, tampon.getvalue())
+            self.ecrire(sortie, tampon.getvalue())
             print(f"[divergences] ecrit : {sortie}")
         arbitrees = int((d["VALEUR_ATTENDUE"].str.strip() != "").sum()) if "VALEUR_ATTENDUE" in d.columns else 0
         comptes = {"divergences": len(d), "arbitrees": arbitrees, "sortie": sortie,
