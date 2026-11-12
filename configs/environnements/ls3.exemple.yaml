@@ -1,0 +1,32 @@
+# Modele pour LS3. La vraie configuration est gardee sur LS3, hors du depot, et choisie par :
+#   export MQRP_ENVIRONNEMENT=$HOME/work/config_ls3/ls3.yaml
+stockage:
+  bucket: <bucket>
+  prefixe: <dossier du projet dans le bucket>   # ajoute devant les chemins ci-dessous
+
+decoupage:
+  pdf_vierges: <dossier>/ressources/questionnaires
+  gabarits: <dossier>/ressources/gabarits
+  decoupes: <dossier>/decoupes
+
+campagnes:
+  LS12:
+    racine: <dossier>
+    fiqual: <fichier Fiqual du lot>
+    ficod: <fichier Ficod>
+    divergences: references/divergences_LS12   # relatif a racine
+    positions: positions/FL_2026.yaml
+    decoupage:
+      BI: {gabarit: BI_2025, suffixe: BI, scans: <dossier>/images/LS12}
+
+lecture:
+  fournisseurs:
+    interne:
+      nom: service de modeles de LS3
+      url: <adresse chat/completions>
+      url_modeles: <adresse /models>
+      cle: OPENAI_API_KEY
+
+autorise:
+  eden: false            # pas d'internet, et les images ne sortent pas
+  mlflow_partage: false  # MLflow de LS3 seulement

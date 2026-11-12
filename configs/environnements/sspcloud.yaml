@@ -1,0 +1,4 @@
+# SSP Cloud : la plateforme de reference. campagnes.yaml et lecture.yaml s'appliquent tels quels.
+autorise:
+  eden: true             # Eden AI permis (essais seulement : les images sortent de l'Insee)
+  mlflow_partage: true   # enregistrer aussi dans le MLflow partage du projet
