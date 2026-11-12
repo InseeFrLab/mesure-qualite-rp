@@ -64,7 +64,9 @@ def lire_configuration(fichier: str | Path | None = None) -> dict:
     fichier = (
         Path(fichier) if fichier else racine_depot() / "configs" / "campagnes.yaml"
     )
-    return yaml.safe_load(fichier.read_text(encoding="utf-8"))
+    from .. import environnement
+
+    return environnement.appliquer_campagnes(yaml.safe_load(fichier.read_text(encoding="utf-8")))
 
 
 @dataclass(frozen=True)

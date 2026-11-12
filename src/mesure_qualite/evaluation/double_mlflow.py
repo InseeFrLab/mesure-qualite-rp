@@ -89,6 +89,11 @@ def _secret_partage(chemin=CHEMIN_SECRET) -> dict:
 
 def cibles(perso=True, partage=True) -> dict:
     """Les serveurs ou enregistrer : {"perso": {...}, "partage": {...}}."""
+    from .. import environnement
+
+    if partage and not environnement.autorise("mlflow_partage"):
+        print(f"MLflow partage desactive par l'environnement « {environnement.nom()} ».")
+        partage = False
     res = {}
     if perso:
         if "MLFLOW_TRACKING_URI" not in _PERSO:
