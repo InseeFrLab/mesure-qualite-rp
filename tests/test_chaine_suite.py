@@ -5,7 +5,7 @@ import zipfile
 from mesure_qualite.chaine.consignes import corriger, dans_liste, distance1, index_suppressions, lire_liste, norm
 from mesure_qualite.chaine.controle import comparer
 from mesure_qualite.chaine.etape import Etape
-from mesure_qualite.chaine.fiqual import ligne, ut_et_numero
+from mesure_qualite.chaine.fiqual import cle_colonne, colonnes_de, formater, ligne, ut_et_numero
 from mesure_qualite.chaine.ingestion import Ingestion
 
 CFG = {"racine_complete": "seau/travail", "resultats": "resultats/LS{lot:02d}", "espace": "",
@@ -65,6 +65,41 @@ def test_ligne_fiqual():
 def test_comparer():
     recu = {"a": ["3", "", "DUPONT", "JEAN"], "b": ["3", "", "MARTIN", "ANNE"], "c": ["3", "", "X", "Y"]}
     produit = {"a": ["3", "", "dupont", "JEAN"], "b": ["3", "", "MARTIN", "ANNA"]}
-    r = comparer(recu, produit, {"NOM": 2, "PRENOM": 3}, lambda v: str(v).upper())
+    r = comparer(recu, produit, {"NOM": 2, "PRENOM": 3}, lambda v: str(v).upper(), {"identite": ["NOM", "PRENOM"]})
     assert r["communs"] == 2 and r["identiques_NOM_pct"] == 100.0 and r["identiques_PRENOM_pct"] == 50.0
-    assert r["identiques_tous_champs_pct"] == 50.0
+    assert r["identiques_sujet_identite_pct"] == 50.0
+
+
+def test_colonnes_et_formats():
+    c = colonnes_de({"NOM": 11, "naissance.COMMUNE": 19, "adresse_travail.COMMUNE": 64,
+                     "DIPL": {"col": 46, "largeur": 2}, "INAT_DETAIL": {"col": 23, "drapeaux": 3},
+                     "VARDOMPART": {"col": 56, "codes": {"VARIABLE": 1, "A DOMICILE": 2}}})
+    assert cle_colonne(c, "naissance", "COMMUNE") == "naissance.COMMUNE"
+    assert cle_colonne(c, "adresse_travail", "COMMUNE") == "adresse_travail.COMMUNE"
+    assert cle_colonne(c, "identite", "NOM") == "NOM" and cle_colonne(c, "x", "AUTRE") is None
+    assert formater("4", c["DIPL"]) == "04" and formater("VIDE", c["DIPL"]) == "" and formater("ILLISIBLE", c["DIPL"]) == ""
+    assert formater("1 3", c["INAT_DETAIL"]) == "101" and formater("VIDE", c["INAT_DETAIL"]) == "000"
+    assert formater("à domicile", c["VARDOMPART"]) == "2" and formater("Dupont", c["NOM"]) == "DUPONT"
+
+
+def test_cases_regles_et_filtres():
+    import pandas as pd
+    from mesure_qualite.chaine.consignes import appliquer_filtres, appliquer_regles, code_case, modalites
+    m = modalites("1 marie, 2 pacse, 3 concubinage ou union libre, 4 veuf, 5 divorce, 6 celibataire ; VIDE si rien n'est coche")
+    assert ("1", "MARIE") in m and ("6", "CELIBATAIRE") in m
+    assert code_case("1 MARIE", m) == "1" and code_case("Marié", m) == "1" and code_case("CELIBATAIRE", m) == "6"
+    assert code_case("VIDE VIDE 3", []) == "3" and code_case("05 07", []) == "07" and code_case("2 5", [], "premier") == "2"
+    assert code_case("VIDE", m) == "VIDE" and code_case("ILLISIBLE", m) == "ILLISIBLE"
+    oui = modalites("1 si Oui est coche, 2 si Non est coche, VIDE sinon")
+    assert code_case("NON", oui) == "2" and code_case("3 NON", []) == "3"
+    t = pd.DataFrame({"cle": ["a", "a", "a", "a", "b", "b"], "sujet": ["etudes", "etudes", "naissance_parents", "naissance_parents", "etudes", "etudes"],
+                      "champ": ["ETUD", "ILETU", "PNAI_P1", "DPNAI_P1", "ETUD", "ILETU"],
+                      "lu": ["2 Non", "2", "France", "35", "1", "2"]})
+    champs = {("etudes", "ETUD"): ("entier", "1 si Oui est coche, 2 si Non est coche"), ("etudes", "ILETU"): ("entier", ""),
+              ("naissance_parents", "PNAI_P1"): ("lieu", ""), ("naissance_parents", "DPNAI_P1"): ("departement", "")}
+    f = {"commune": str.upper, "departement": lambda v: str(v).strip(), "pays": lambda v, d: "" if str(v).upper() == "FRANCE" and d else str(v).upper()}
+    r = appliquer_regles(t, champs, {"par_type": {"entier": "code", "lieu": "commune", "departement": "departement"},
+                                     "pays": {"PNAI_P1": "DPNAI_P1"}}, f)
+    assert list(r.lu) == ["2", "2", "", "35", "1", "2"]
+    r, n = appliquer_filtres(r, {"ILETU": {"ETUD": ["1"]}})
+    assert n == 1 and list(r.lu) == ["2", "", "", "35", "1", "2"]

@@ -1,4 +1,9 @@
-"""Etape 3 : les consignes de saisie du PMQ appliquees aux lectures (lecture/saisie.py, inchange),
+"""Etape 3 : les consignes de saisie du PMQ appliquees aux lectures, en trois couches :
+  1. lecture/saisie.py (inchange) pour les sujets qui y ont des regles (identite, sexe, naissance, adresse) ;
+  2. pour les autres, des regles PAR TYPE de champ (configs/chaine.yaml, consignes.regles) :
+     cases -> le code de la case (chiffre lu, ou libelle -> code d'apres l'aide du champ ; plusieurs cases -> regle
+     du champ, "max" par defaut), lieu -> commune(), departement -> departement(), pays -> pays(valeur, departement) ;
+  3. les filtres du questionnaire (consignes.filtres) : un champ est mis a blanc si la question devait etre sautee ;
 puis les listes de l'Insee avec la regle prudente : un mot absent de la liste n'est remplace que
 s'il a UN SEUL voisin a une lettre pres dans la liste ; sinon il est garde tel quel.
 
@@ -99,6 +104,81 @@ def dans_liste(texte, mots) -> bool:
     return t not in ABSTENTIONS and all(w in mots for w in re.findall(r"[A-Z]+", t) if len(w) >= 2)
 
 
+# ---- regles par type de champ et filtres (fonctions pures, testees) ----
+def modalites(aide: str) -> list[tuple[str, str]]:
+    """'1 marie, 2 pacse, 3 concubinage...' -> [('1', 'MARIE'), ('2', 'PACSE'), ...] (libelles de l'aide du champ)."""
+    return [(c, l.strip()) for c, l in re.findall(r"(\d+)\s+(?:SI\s+)?([A-Z][A-Z' ]*)", norm(aide))]
+
+
+def code_case(valeur, mods: list[tuple[str, str]], plusieurs: str = "max") -> str:
+    """Ce que le modele a rendu pour une question a cases -> le code de la case.
+    '1 MARIE' -> '1' ; 'VIDE VIDE 3' -> '3' ; 'MARIE' -> '1' (par le libelle) ; '05 07' -> '07' si plusieurs=max."""
+    v = norm(valeur)
+    if v in ABSTENTIONS:
+        return v
+    nums = re.findall(r"\d+", v)
+    if len(nums) == 1:
+        return nums[0]
+    if len(nums) > 1:
+        if plusieurs == "premier":
+            return nums[0]
+        if plusieurs == "a_verifier":
+            return "ILLISIBLE"
+        return max(nums, key=int)
+    mots = re.sub(r"\bVIDE\b", " ", v).split()
+    texte = " ".join(mots)
+    cand = {c for c, l in mods if texte and (l == texte or l.startswith(texte) or texte in l.split())}
+    return cand.pop() if len(cand) == 1 else v
+
+
+def appliquer_regles(t: pd.DataFrame, champs: dict, regles: dict, fonctions: dict) -> pd.DataFrame:
+    """t : cle, sujet, champ, lu. champs : (sujet, champ) -> (type, aide). Modifie "lu" des sujets sans regle propre."""
+    deja = set(regles.get("sujets_deja_traites") or [])
+    par_type = regles.get("par_type") or {}
+    plusieurs = regles.get("plusieurs_cases") or {}
+    pays = regles.get("pays") or {}
+    t = t.copy()
+    valeurs = {(k, c): v for k, c, v in zip(t.cle, t.champ, t.lu)}
+    nouveaux = []
+    for k, s, c, v in zip(t.cle, t.sujet, t.champ, t.lu):
+        if s in deja or (s, c) not in champs:
+            nouveaux.append(v)
+            continue
+        typ, aide = champs[(s, c)]
+        if c in pays:
+            nouveaux.append(fonctions["pays"](v, fonctions["departement"](valeurs.get((k, pays[c]), ""))))
+            continue
+        regle = par_type.get(typ)
+        if regle == "code":
+            nouveaux.append(code_case(v, modalites(aide), plusieurs.get(c, "max")))
+        elif regle in fonctions:
+            nouveaux.append(fonctions[regle](v))
+        else:
+            nouveaux.append(norm(v))
+    t["lu"] = nouveaux
+    return t
+
+
+def appliquer_filtres(t: pd.DataFrame, filtres: dict) -> tuple[pd.DataFrame, int]:
+    """filtres : champ -> {autre_champ: [valeurs admises]}. Le champ est mis a blanc si la condition n'est pas remplie."""
+    if not filtres:
+        return t, 0
+    t = t.copy()
+    valeurs = {(k, c): norm(v) for k, c, v in zip(t.cle, t.champ, t.lu)}
+    blancs = 0
+    nouveaux = []
+    for k, c, v in zip(t.cle, t.champ, t.lu):
+        cond = filtres.get(c)
+        if cond and not all(valeurs.get((k, a), "").lstrip("0") in {str(x).lstrip("0") for x in admis}
+                            for a, admis in cond.items()) and norm(v) not in ("", "VIDE"):
+            nouveaux.append("")
+            blancs += 1
+        else:
+            nouveaux.append(v)
+    t["lu"] = nouveaux
+    return t, blancs
+
+
 class Consignes(Etape):
     nom = "consignes"
 
@@ -114,6 +194,7 @@ class Consignes(Etape):
         return f"{self.sortie}/consignes.csv"
 
     def executer(self):
+        from ..lecture import saisie
         from ..lecture.saisie import au_format_fiqual
         from ..lecture.sujets import sujet
 
@@ -122,12 +203,20 @@ class Consignes(Etape):
         morceaux = []
         for nom, d in lec.groupby("sujet"):
             f = au_format_fiqual(d[["cle", "champ", "lu"]].copy(), sujet(nom), collecte)
+            if "lu_brut" not in f.columns:                  # sujet sans consigne particuliere : recopie
+                f["lu_brut"] = f["lu"]
             f = f.merge(d[["cle", "scan"]].drop_duplicates("cle"), on="cle", how="left").assign(sujet=nom)
             morceaux.append(f)
         t = pd.concat(morceaux, ignore_index=True)
+        t["lu"] = t["lu"].fillna("")
+        champs = {(n, c.nom): (c.type, c.aide) for n in t.sujet.unique() for c in sujet(n).champs}
+        fonctions = {"commune": saisie.commune, "departement": saisie.departement, "pays": saisie.pays}
+        t = appliquer_regles(t, champs, self.reglages().get("regles") or {}, fonctions)
+        t, blancs = appliquer_filtres(t, self.reglages().get("filtres") or {})
         t["lu_consigne"] = t["lu"].fillna("")
         t["dans_liste"], t["corrige"] = "", False
-        comptes = {"lignes": len(t), "bulletins": int(t.cle.nunique())}
+        comptes = {"lignes": len(t), "bulletins": int(t.cle.nunique()), "mis_a_blanc_par_filtre": blancs}
+        print(f"[consignes] regles par type appliquees | {blancs} valeurs mises a blanc par les filtres")
         for champ, liste in (self.reglages().get("listes") or {}).items():
             mots = lire_liste(self.fs.cat(self.chemin(liste)))
             idx = index_suppressions(mots)

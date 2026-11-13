@@ -86,3 +86,250 @@ sujets:
     groupes:
       VOIE: [NUMERO, INDICE, TYPE_VOIE, NOM_VOIE]
       LIEU: [COMMUNE, DEPARTEMENT, PAYS]
+  # --- Bulletin individuel 2025-2026 : les autres questions (libelles et codes du questionnaire vierge) ---
+  arrivee:
+    titre: annee d'arrivee en France
+    formulaire: BI
+    bloc: q3
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: l'annee d'arrivee en France (question 3)
+    champs:
+      ARRIV: {variables: ["ARRIV"], type: entier, aide: "l'annee ecrite, sur 4 chiffres ; VIDE si rien n'est ecrit"}
+  nationalite:
+    titre: nationalite
+    formulaire: BI
+    bloc: q4
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: les cases cochees et les nationalites ecrites (question 4)
+    champs:
+      INAT_DETAIL: {variables: ["INAT_?DETAIL"], type: texte, aide: "les numeros des cases cochees parmi 1 (ne francais), 2 (devenu francais), 3 (etrangere), separes par un espace ; VIDE si aucune"}
+      NATE_1: {variables: ["NATE_?1"], type: texte, aide: "la premiere nationalite etrangere ecrite"}
+      NATE_2: {variables: ["NATE_?2"], type: texte, aide: "la deuxieme nationalite etrangere ecrite, VIDE sinon"}
+  etudes:
+    titre: inscription dans un etablissement d'enseignement
+    formulaire: BI
+    bloc: q5
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: l'inscription dans un etablissement d'enseignement et son lieu (question 5)
+    champs:
+      ETUD: {variables: ["ETUD"], type: entier, aide: "1 si Oui est coche, 2 si Non est coche, VIDE sinon"}
+      ILETU: {variables: ["ILETU"], type: entier, aide: "1 si 'dans la commune ou vous residez' est coche, 2 si 'dans une autre commune', VIDE sinon"}
+      CETU: {variables: ["CETU"], type: lieu, aide: "la commune ecrite"}
+      DETU: {variables: ["DETU"], type: departement, aide: "le numero de departement ecrit"}
+  residence_anterieure:
+    titre: residence au 1er janvier de l'annee precedente
+    formulaire: BI
+    bloc: q6
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: le lieu de residence un an avant (question 6)
+    champs:
+      IRAN: {variables: ["IRAN"], type: entier, aide: "1 meme logement, 2 autre logement de la meme commune, 3 autre commune ; VIDE si rien n'est coche"}
+      CRAN: {variables: ["CRAN"], type: lieu, aide: "la commune ecrite"}
+      DRAN: {variables: ["DRAN"], type: departement, aide: "le numero de departement ecrit"}
+      PRAN: {variables: ["PRAN"], type: lieu, aide: "le pays ou territoire ecrit"}
+  naissance_parents:
+    titre: lieu de naissance des parents
+    formulaire: BI
+    bloc: q7
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: le lieu de naissance des deux parents (question 7)
+    champs:
+      PNAI_P1: {variables: ["PNAI_?P1"], type: lieu, aide: "ligne 1 : le pays ou territoire ecrit"}
+      DPNAI_P1: {variables: ["DPNAI_?P1"], type: departement, aide: "ligne 1 : le numero de departement ecrit"}
+      PNAI_P2: {variables: ["PNAI_?P2"], type: lieu, aide: "ligne 2 : le pays ou territoire ecrit"}
+      DPNAI_P2: {variables: ["DPNAI_?P?2"], type: departement, aide: "ligne 2 : le numero de departement ecrit"}
+  couple:
+    titre: vie en couple
+    formulaire: BI
+    bloc: q9
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 9)
+    champs:
+      COUPLE: {variables: ["COUPLE"], type: entier, aide: "1 si Oui est coche, 2 si Non est coche, VIDE sinon"}
+  etat_matrimonial:
+    titre: etat matrimonial
+    formulaire: BI
+    bloc: q10
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 10)
+    champs:
+      MATR: {variables: ["MATR", "MATRDETAIL"], type: entier, aide: "1 marie, 2 pacse, 3 concubinage ou union libre, 4 veuf, 5 divorce, 6 celibataire ; VIDE si rien n'est coche"}
+  sante:
+    titre: limitation due a un probleme de sante
+    formulaire: BI
+    bloc: q11
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 11)
+    champs:
+      GALI: {variables: ["GALI"], type: entier, aide: "1 fortement limite, 2 limite mais pas fortement, 3 pas limite du tout ; VIDE si rien n'est coche"}
+  diplome:
+    titre: plus haut diplome
+    formulaire: BI
+    bloc: q12
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 12)
+    champs:
+      DIPL: {variables: ["DIPL"], type: entier, aide: "le numero imprime a cote de la case cochee, de 01 a 11 ; VIDE si rien n'est coche"}
+  situation:
+    titre: situation principale
+    formulaire: BI
+    bloc: q13
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 13)
+    champs:
+      SITUAT: {variables: ["SITUAT"], type: entier, aide: "le numero imprime a cote de la case cochee, de 1 a 8 ; VIDE si rien n'est coche"}
+  travail:
+    titre: travail actuel
+    formulaire: BI
+    bloc: q14
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 14)
+    champs:
+      SITRAV: {variables: ["SITRAV"], type: entier, aide: "1 si Oui est coche, 2 si Non est coche, VIDE sinon"}
+  deja_travaille:
+    titre: a deja travaille
+    formulaire: BI
+    bloc: q16
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 16)
+    champs:
+      DEJAT: {variables: ["DEJAT"], type: entier, aide: "1 si Oui est coche, 2 si Non est coche, VIDE sinon"}
+  statut_ancien:
+    titre: statut dans le dernier emploi
+    formulaire: BI
+    bloc: q17
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 17)
+    champs:
+      STATAV: {variables: ["STATAV"], type: entier, aide: "le numero imprime a cote de la case cochee, de 1 a 4 ; VIDE si rien n'est coche"}
+  profession_ancienne:
+    titre: profession dans le dernier emploi
+    formulaire: BI
+    bloc: q18
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la profession ecrite (question 18)
+    champs:
+      PROFA: {variables: ["PROFA"], type: texte, aide: "la profession, telle qu'elle est ecrite"}
+  recherche:
+    titre: recherche d'emploi
+    formulaire: BI
+    bloc: q19
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 19)
+    champs:
+      RECH: {variables: ["RECH"], type: entier, aide: "1 oui depuis moins d'un an, 2 oui depuis un an ou plus, 3 non ; VIDE si rien n'est coche"}
+  etablissement:
+    titre: nom de l'etablissement
+    formulaire: BI
+    bloc: q21
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: le nom de l'etablissement ecrit (question 21)
+    champs:
+      RS: {variables: ["RS"], type: texte, aide: "le nom de l'etablissement, tel qu'il est ecrit"}
+  activite:
+    titre: activite de l'etablissement
+    formulaire: BI
+    bloc: q22
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: l'activite ecrite (question 22)
+    champs:
+      ACTET: {variables: ["ACTET"], type: texte, aide: "l'activite, telle qu'elle est ecrite"}
+  lieu_travail:
+    titre: lieu de travail dans la commune de residence
+    formulaire: BI
+    bloc: q23
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case Oui ou Non et la mention variable ou a domicile (question 23)
+    champs:
+      ILT: {variables: ["ILT"], type: entier, aide: "1 si Oui est coche (dans la commune ou vous residez), 2 si Non est coche, VIDE sinon"}
+      VARDOMPART: {variables: ["VARDOMPART"], type: texte, aide: "VARIABLE si le mot variable est ecrit, A DOMICILE si a domicile est ecrit, VIDE sinon"}
+  transport:
+    titre: mode de transport
+    formulaire: BI
+    bloc: q24
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 24)
+    champs:
+      TRANS: {variables: ["TRANS"], type: entier, aide: "le numero imprime a cote de la case cochee, de 1 a 6 ; VIDE si rien n'est coche"}
+  teletravail:
+    titre: frequence du teletravail
+    formulaire: BI
+    bloc: q25
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 25)
+    champs:
+      TELETRAVAIL: {variables: ["TELETRAVAIL"], type: entier, aide: "le numero imprime a cote de la case cochee, de 1 a 5 ; VIDE si rien n'est coche"}
+  temps_partiel:
+    titre: temps de travail
+    formulaire: BI
+    bloc: q26
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 26)
+    champs:
+      TP: {variables: ["TP"], type: entier, aide: "1 temps complet, 2 temps partiel a 80 % ou plus, 3 a moins de 80 % ; VIDE si rien n'est coche"}
+  profession:
+    titre: profession
+    formulaire: BI
+    bloc: q27
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la profession ecrite (question 27)
+    champs:
+      PROF: {variables: ["PROF"], type: texte, aide: "la profession, telle qu'elle est ecrite"}
+  statut:
+    titre: statut dans l'emploi principal
+    formulaire: BI
+    bloc: q28
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 28)
+    champs:
+      STAT: {variables: ["STAT"], type: entier, aide: "le numero imprime a cote de la case cochee, de 1 a 4 ; VIDE si rien n'est coche"}
+  taille_entreprise:
+    titre: nombre de personnes dans l'entreprise
+    formulaire: BI
+    bloc: q29
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 29)
+    champs:
+      NBSAL: {variables: ["NBSAL"], type: entier, aide: "le numero imprime a cote de la case cochee, de 1 a 4 ; VIDE si rien n'est coche"}
+  contrat:
+    titre: type de contrat
+    formulaire: BI
+    bloc: q31
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 31)
+    champs:
+      EMPL: {variables: ["EMPL"], type: entier, aide: "le numero imprime a cote de la case cochee, de 1 a 3 ; VIDE si rien n'est coche"}
+  position:
+    titre: position professionnelle
+    formulaire: BI
+    bloc: q32
+    type_ligne_fiqual: "3"
+    document: un extrait de bulletin individuel
+    cible: la case cochee (question 32)
+    champs:
+      POSP: {variables: ["POSP"], type: entier, aide: "le numero imprime a cote de la case cochee, de 1 a 10 ; VIDE si rien n'est coche"}

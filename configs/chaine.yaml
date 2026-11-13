@@ -38,7 +38,12 @@ lecture:
   lecteurs:
     gemma4: {fournisseur: interne, modele: insee-gemma-4-26B-A4B-it}
   version: V1                               # consigne donnee au modele (lecture/consignes.py)
-  sujets: [identite]
+  sujets:                                   # un sujet = un bloc du bulletin = un appel par bulletin (~35 min par lot)
+    [identite, sexe, naissance, adresse_travail,
+     arrivee, nationalite, etudes, residence_anterieure, naissance_parents, couple, etat_matrimonial, sante,
+     diplome, situation, travail, deja_travaille, statut_ancien, profession_ancienne, recherche,
+     etablissement, activite, lieu_travail, transport, teletravail, temps_partiel, profession, statut,
+     taille_entreprise, contrat, position]
   paralleles: 1
   pause_s: 1.3                              # limite du service : environ 50 appels par periode
   duree_max_minutes: 600
@@ -47,6 +52,15 @@ lecture:
 
 # 3. consignes de saisie (lecture/saisie.py), puis listes de l'Insee, regle prudente
 consignes:
+  regles:                                   # pour les sujets sans regle propre dans lecture/saisie.py
+    sujets_deja_traites: [identite, sexe, naissance, adresse_travail]
+    par_type: {entier: code, lieu: commune, departement: departement}   # entier = case ou code a cocher
+    pays: {PRAN: DRAN, PNAI_P1: DPNAI_P1, PNAI_P2: DPNAI_P2}            # champ pays -> son departement
+    plusieurs_cases: {}                     # champ -> max (defaut) | premier | a_verifier, si plusieurs cases cochees
+  filtres:                                  # champ mis a blanc si la condition n'est pas remplie (question sautee)
+    ILETU: {ETUD: ["1"]}                    # vu sur LS12 : ILETU vide dans le Fiqual quand ETUD = 2
+    CETU: {ETUD: ["1"]}
+    DETU: {ETUD: ["1"]}
   listes:                                   # champ -> liste (relative a racine) ; NOM : pas de liste (perd plus qu'il ne gagne)
     PRENOM: ressources/listes/prenoms-2024-nat_csv.zip
 
@@ -55,7 +69,66 @@ fiqual:
   type_ligne: "3"
   separateur: "|"
   nb_colonnes: 76                           # provisoire, a confirmer avec le dessin d'enregistrement
-  colonnes: {NOM: 11, PRENOM: 12}
+  # CHAMP (ou sujet.CHAMP) -> colonne ; {col, largeur} : zeros devant ; {col, drapeaux: n} : cases cochees -> n chiffres 0/1
+  # Trouvees sur le Fiqual de LS12 (votes sur les divergences arbitrees, forme des colonnes, ordre du questionnaire) ;
+  # "a confirmer" : avec le dessin d'enregistrement. Les colonnes de code (18, 20, 29, 31, 34, 36, 63, 65) viennent
+  # de la codification, pas de la lecture.
+  colonnes:
+    NOM: 11
+    PRENOM: 12
+    SEXE: 13
+    naissance.JOUR: {col: 14, largeur: 2}
+    naissance.MOIS: {col: 15, largeur: 2}
+    naissance.ANNEE: 16
+    naissance.DEPARTEMENT: 17
+    naissance.COMMUNE: 19
+    naissance.PAYS: 21
+    ARRIV: 22
+    INAT_DETAIL: {col: 23, drapeaux: 3}     # a confirmer (quelques valeurs 210, 310 dans LS12)
+    NATE_1: 24
+    NATE_2: 25
+    ETUD: 26
+    ILETU: 27
+    DETU: 28
+    CETU: 30
+    IRAN: 32
+    DRAN: 33
+    CRAN: 35
+    PRAN: 37
+    PNAI_P1: 38
+    DPNAI_P1: 39
+    PNAI_P2: 40
+    DPNAI_P2: 41
+    COUPLE: 42
+    MATR: 43
+    GALI: 45
+    DIPL: {col: 46, largeur: 2}
+    SITUAT: 47
+    SITRAV: 48
+    DEJAT: 49
+    STATAV: 50
+    PROFA: 51
+    RECH: 52
+    RS: 53
+    ACTET: 54
+    ILT: 55
+    VARDOMPART: {col: 56, codes: {VARIABLE: 1, A DOMICILE: 2}}   # a confirmer
+    adresse_travail.NUMERO: 57
+    adresse_travail.INDICE: 58
+    adresse_travail.TYPE_VOIE: 59
+    adresse_travail.NOM_VOIE: 60
+    adresse_travail.COMPLEMENT: 61
+    adresse_travail.DEPARTEMENT: 62
+    adresse_travail.COMMUNE: 64
+    adresse_travail.PAYS: 66
+    TRANS: 67
+    TELETRAVAIL: 68
+    TP: 69
+    PROF: 70
+    STAT: 71
+    NBSAL: 72
+    EMPL: 73
+    POSP: {col: 74, largeur: 2}
   nom_fichier: "FIQUAL_LS{lot:02d}_chaine.txt"
   abstentions_en_blanc: true                # VIDE, ILLISIBLE -> blanc dans le fichier, et liste a_verifier
 
