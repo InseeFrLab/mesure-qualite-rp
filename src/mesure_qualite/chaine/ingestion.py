@@ -40,7 +40,8 @@ class Ingestion(Etape):
         tailles_avant = {z: self.fs.info(z)["size"] for z in zips}
         deja = {x.rsplit("/", 1)[-1] for x in self.fs.find(cible)} if self.fs.exists(cible) else set()
         print(f"[ingestion] LS{self.lot:02d} : {len(zips)} zips, {len(deja)} images deja dans {cible}")
-        ecrites, sautees, types = 0, 0, Counter()
+        extraire = {x.upper() for x in (self.reglages().get("extraire") or [])}   # vide : tous les types
+        ecrites, sautees, types, ignorees = 0, 0, Counter(), 0
         for z_chemin in zips:
             n = 0
             with self.fs.open(z_chemin, "rb") as fz, zipfile.ZipFile(fz) as z:
@@ -49,6 +50,9 @@ class Ingestion(Etape):
                         continue
                     fichier = info.filename.rsplit("/", 1)[-1]
                     types[suffixe(fichier)] += 1
+                    if extraire and suffixe(fichier) not in extraire:
+                        ignorees += 1
+                        continue
                     if fichier in deja:
                         sautees += 1
                         continue
@@ -60,7 +64,8 @@ class Ingestion(Etape):
             print(f"[ingestion]   {z_chemin.rsplit('/', 1)[-1]} : {n} {'a ecrire' if self.essai else 'ecrites'}")
         logement = self.reglages()["types_logement"]
         comptes = {"zips": len(zips), "images_dans_les_zips": sum(types.values()), "ecrites": ecrites,
-                   "deja_presentes": sautees, "total_dans_le_dossier": len(deja),
+                   "deja_presentes": sautees, "non_extraites": ignorees, "extraire": sorted(extraire) or "tous",
+                   "total_dans_le_dossier": len(deja),
                    "feuilles_de_logement": types.get(self.reglages().get("type_par_logement", "ADR"), 0), "bulletins_individuels": types.get("BI", 0),
                    "par_type": dict(sorted(types.items()))}
         controles = {

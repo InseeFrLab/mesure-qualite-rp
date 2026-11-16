@@ -14,6 +14,7 @@ ingestion:
   motif_zips: "BIE26{lot:02d}"              # les zips recus du lot contiennent ce motif dans leur nom
   dossier_zips: ""                          # ou sont deposes les zips recus (relatif a racine)
   dossier_images: "images/LS{lot:02d}"      # ou sont decompressees les images
+  extraire: [BI]                            # types d'images a decompresser (vide : tous) ; BI seulement tant que la FL n'est pas traitee
   types_logement: [IDE, ADR, TABA, TABB, TABC, TABD, LOG]   # les 7 images d'une feuille de logement
   type_par_logement: ADR                    # une seule image de ce type par feuille : sert a compter les feuilles
 
@@ -134,4 +135,13 @@ fiqual:
 
 # 5. controle : le Fiqual produit compare au Fiqual recu (si la campagne en a un)
 controle:
+  erreurs_html_max_par_champ: 12              # exemples montres par champ dans erreurs.html
+  motif_fiqual: "RP_PMQ_FIQUAL26{lot:02d}"  # le Fiqual recu du lot ; s il y en a plusieurs, le plus recent (date en tete du nom)
+  dossier_fiqual: ""                        # ou sont les Fiqual recus (relatif a racine)
   campagne: "LS{lot:02d}"                   # campagne de configs/campagnes.yaml (ou de l'environnement)
+
+suivi:                                      # MLflow, comme dans les notebooks (evaluation/double_mlflow.py)
+  actif: true
+  experience: fiqual-banc-essai
+  etude: chaine-production
+  partage: false                            # true : aussi le MLflow partage du projet (si l environnement l autorise)

@@ -5,12 +5,14 @@ import json
 import os
 import subprocess
 import time
+import traceback
 from datetime import datetime
 from pathlib import Path
 
 import yaml
 
 from .. import environnement
+from . import suivi_mlflow
 
 
 def racine_depot() -> Path:
@@ -145,9 +147,15 @@ class Etape:
         sig = self.signature(self.entrees())
         if not self.refaire and not self.essai and self.deja_faite(sig):
             print(f"[{self.nom}] LS{self.lot:02d} deja faite, entrees inchangees : rien a refaire")
-            return self.manifeste()
+            m = self.manifeste()
+            suivi_mlflow.apres_etape(self, m)          # renvoye a MLflow seulement s'il n'y est pas encore
+            return m
         t0 = time.time()
-        comptes, controles = self.executer()
+        try:
+            comptes, controles = self.executer()
+        except (Exception, SystemExit):
+            suivi_mlflow.echec(self, traceback.format_exc())
+            raise
         m = {"etape": self.nom, "lot": self.lot, "date": datetime.now().isoformat(timespec="seconds"),
              "duree_s": round(time.time() - t0, 1), "essai": self.essai, "espace": self.espace, "limite": self.limite,
              "version_code": version_code(), "statut": "ok" if all(controles.values()) else "a_verifier",
@@ -157,4 +165,9 @@ class Etape:
         if not self.essai:
             self.ecrire(self.manifeste_chemin, json.dumps(m, ensure_ascii=False, indent=1).encode())
             print(f"[{self.nom}] manifeste : {self.manifeste_chemin} (statut {m['statut']})")
+            suivi_mlflow.apres_etape(self, m)
         return m
+
+    def pieces_mlflow(self) -> dict:
+        """Fichiers a joindre au run MLflow de l'etape : {chemin dans le run: texte ou octets}."""
+        return {}

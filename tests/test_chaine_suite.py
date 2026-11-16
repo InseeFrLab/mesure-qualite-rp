@@ -3,7 +3,7 @@ import io
 import zipfile
 
 from mesure_qualite.chaine.consignes import corriger, dans_liste, distance1, index_suppressions, lire_liste, norm
-from mesure_qualite.chaine.controle import comparer
+from mesure_qualite.chaine.controle import fiqual_le_plus_recent, juger, wilson
 from mesure_qualite.chaine.etape import Etape
 from mesure_qualite.chaine.fiqual import cle_colonne, colonnes_de, formater, ligne, ut_et_numero
 from mesure_qualite.chaine.ingestion import Ingestion
@@ -62,12 +62,24 @@ def test_ligne_fiqual():
     assert c[11] == "DUPONT" and c[12] == "JEAN PAUL" and c[5] == ""
 
 
-def test_comparer():
-    recu = {"a": ["3", "", "DUPONT", "JEAN"], "b": ["3", "", "MARTIN", "ANNE"], "c": ["3", "", "X", "Y"]}
-    produit = {"a": ["3", "", "dupont", "JEAN"], "b": ["3", "", "MARTIN", "ANNA"]}
-    r = comparer(recu, produit, {"NOM": 2, "PRENOM": 3}, lambda v: str(v).upper(), {"identite": ["NOM", "PRENOM"]})
-    assert r["communs"] == 2 and r["identiques_NOM_pct"] == 100.0 and r["identiques_PRENOM_pct"] == 50.0
-    assert r["identiques_sujet_identite_pct"] == 50.0
+def test_juger_contre_la_verite():
+    recu = {"a": ["3", "DUPONT", "04"], "b": ["3", "MARTIN", "06"], "c": ["3", "DURAND", "02"]}
+    produit = {"a": ["3", "dupont", "4"], "b": ["3", "MARTIN", "06"], "c": ["3", "DURANT", "02"]}
+    div = {("b", "NOM"): "MARTINE", ("c", "NOM"): None}        # b : arbitre (B) ; c : non arbitre (C, exclu)
+    t, s = juger(produit, recu, {"NOM": 1, "DIPL": 2}, div, lambda v: str(v).upper(), {"x": ["NOM", "DIPL"]})
+    nom = t[t.champ == "NOM"].iloc[0]
+    assert (nom.n, nom.justes, nom.n_A, nom.n_B, nom.n_C) == (2, 1, 1, 1, 1)   # a juste (A), b faux (B)
+    dipl = t[t.champ == "DIPL"].iloc[0]
+    assert dipl.justes == 3                                                    # 4 et 04 : meme code
+    assert s["x"]["n"] == 2 and s["x"]["justes"] == 1
+
+
+def test_wilson_et_fiqual_recent():
+    bas, haut = wilson(90, 100)
+    assert 82 < bas < 90 < haut < 95
+    f = ["r/20260613_RP_PMQ_FIQUAL2604.txt", "r/20260615_20260613_RP_PMQ_FIQUAL2604.txt", "r/20260623_RP_PMQ_FIQUAL2605.txt"]
+    assert fiqual_le_plus_recent(f, "RP_PMQ_FIQUAL2604").endswith("20260615_20260613_RP_PMQ_FIQUAL2604.txt")
+    assert fiqual_le_plus_recent(f, "RP_PMQ_FIQUAL2612") is None
 
 
 def test_colonnes_et_formats():
@@ -103,3 +115,62 @@ def test_cases_regles_et_filtres():
     assert list(r.lu) == ["2", "2", "", "35", "1", "2"]
     r, n = appliquer_filtres(r, {"ILETU": {"ETUD": ["1"]}})
     assert n == 1 and list(r.lu) == ["2", "", "", "35", "1", "2"]
+
+
+def test_ingestion_extrait_seulement_les_bi():
+    import io as _io
+    import zipfile as _zip
+    from mesure_qualite.chaine.ingestion import Ingestion as I
+
+    class FS:
+        def __init__(s): s.f = {}
+        def pipe(s, c, o): s.f[c] = bytes(o)
+        def cat(s, c): return s.f[c]
+        def open(s, c, mode="rb"): return _io.BytesIO(s.f[c])
+        def exists(s, c): return c in s.f or any(k.startswith(c + "/") for k in s.f)
+        def info(s, c): return {"size": len(s.f[c]), "ETag": str(len(s.f[c]))}
+        def find(s, c): return sorted(k for k in s.f if k.startswith(c + "/"))
+        def ls(s, c): return sorted({c + "/" + k[len(c) + 1:].split("/")[0] for k in s.f if k.startswith(c + "/")})
+    fs = FS(); b = _io.BytesIO()
+    with _zip.ZipFile(b, "w") as z:
+        for n in ["a_BI.jpg", "f_IDE.jpg", "f_ADR.jpg", "f_TABA.jpg", "f_TABB.jpg", "f_TABC.jpg", "f_TABD.jpg", "f_LOG.jpg"]:
+            z.writestr(n, b"x")
+    fs.pipe("r/BIE2601_1.zip", b.getvalue())
+    cfg = {"racine_complete": "r", "resultats": "resultats/LS{lot:02d}", "espace": "",
+           "ingestion": {"motif_zips": "BIE26{lot:02d}", "dossier_zips": "", "dossier_images": "images/LS{lot:02d}",
+                         "types_logement": ["IDE", "ADR", "TABA", "TABB", "TABC", "TABD", "LOG"], "extraire": ["BI"]}}
+    m = I(1, fs=fs, cfg=cfg).lancer()
+    assert m["statut"] == "ok" and m["comptes"]["ecrites"] == 1 and m["comptes"]["non_extraites"] == 7
+    assert fs.find("r/images/LS01") == ["r/images/LS01/a_BI.jpg"]
+
+
+def test_genres_d_erreurs_et_liste_des_erreurs():
+    from mesure_qualite.chaine.controle import distance, genre_erreur, juger
+
+    assert distance("PELAT", "PELATI") == 1 and distance("", "AB") == 2
+    assert genre_erreur("", "X") == "manquant (rien ecrit)" and genre_erreur("X", "") == "en trop (rien attendu)"
+    assert genre_erreur("FEDERIC", "FREDERIC") == "proche (1-2 lettres)" and genre_erreur("JEAN", "PAUL") == "different"
+    erreurs = []
+    p = {"a": ["3", "Dupont"], "b": ["3", "Pelat"]}
+    r = {"a": ["3", "DUPONT"], "b": ["3", "PELATI"]}
+    juger(p, r, {"NOM": 1}, {}, lambda x: str(x).strip().upper(), erreurs=erreurs)
+    assert erreurs == [{"cle": "b", "champ": "NOM", "produit": "Pelat", "attendu": "PELATI", "source": "A",
+                        "genre": "proche (1-2 lettres)"}]
+
+
+def test_mlflow_a_plat_et_vignette():
+    import io
+
+    from PIL import Image
+
+    from mesure_qualite.chaine.pages import vignette
+    from mesure_qualite.chaine.suivi_mlflow import metriques, nom_mlflow, parametres
+
+    m = metriques({"identite": {"lues": 3, "arret": False, "nom": "x"}, "part": float("nan")})
+    assert m == {"identite.lues": 3.0, "identite.arret": 0.0}
+    assert parametres({"a": {"b": [1, 2]}}) == {"a.b": "[1, 2]"}
+    assert nom_mlflow("Total", "naissance JOUR") == "total_naissance_jour"
+    b = io.BytesIO()
+    Image.new("RGB", (1500, 300), "white").save(b, "PNG")
+    assert vignette(b.getvalue()).startswith("<img src='data:image/jpeg;base64,")
+    assert "absente" in vignette(None) and "illisible" in vignette(b"pas une image")

@@ -13,6 +13,9 @@
   --espace simulation : toutes les sorties vont sous simulation/ (les fichiers recus restent lus en place)
   --limite 20         : seulement les 20 premiers bulletins (essai court)
   --sujets sexe,diplome : seulement ces sujets (pour lire par paquets ; le cache garde tout)
+
+  bilan --lots 1-12   : rassemble les mesures des lots (par lot et au total) dans resultats/bilan/
+  inventaire --lots 1-12 : verifie les lots recus (zips, Fiqual, divergences) sans rien decompresser
 """
 import argparse
 
@@ -35,8 +38,9 @@ EVALUATION = ["divergences", "controle"]
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m mesure_qualite.chaine", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("etape", choices=[*ETAPES, "tout", "evaluation"])
-    p.add_argument("--lot", type=int, required=True, help="numero du lot, ex. 12")
+    p.add_argument("etape", choices=[*ETAPES, "tout", "evaluation", "bilan", "inventaire"])
+    p.add_argument("--lot", type=int, help="numero du lot, ex. 12")
+    p.add_argument("--lots", default="1-12", help="pour bilan : ex. 1-12 ou 1,2,12")
     p.add_argument("--essai", action="store_true", help="compter seulement, sans rien ecrire")
     p.add_argument("--refaire", action="store_true", help="refaire meme si l'etape est deja faite")
     p.add_argument("--espace", default=None, help='dossier ou vont toutes les sorties, ex. "simulation"')
@@ -44,6 +48,12 @@ def main(argv=None):
     p.add_argument("--sujets", default=None, help="sujets a lire, separes par des virgules (defaut : chaine.yaml)")
     a = p.parse_args(argv)
     cfg = configuration()
+    if a.etape == "bilan":
+        return faire_bilan(cfg, a)
+    if a.etape == "inventaire":
+        return faire_inventaire(cfg, a)
+    if a.lot is None:
+        p.error("--lot est obligatoire")
     if a.sujets:
         cfg["lecture"]["sujets"] = [s.strip() for s in a.sujets.split(",") if s.strip()]
     noms = {"tout": PRODUCTION, "evaluation": EVALUATION}.get(a.etape, [a.etape])
@@ -55,6 +65,60 @@ def main(argv=None):
         if m.get("statut") == "a_verifier" and not a.essai and etape.bloquante:
             print(f"[{nom}] statut a_verifier : la chaine s'arrete ici (voir le manifeste)")
             raise SystemExit(1)
+
+
+def lire_lots(texte: str) -> list[int]:
+    lots = []
+    for morceau in texte.split(","):
+        if "-" in morceau:
+            a, b = morceau.split("-")
+            lots += list(range(int(a), int(b) + 1))
+        elif morceau.strip():
+            lots.append(int(morceau))
+    return lots
+
+
+def faire_bilan(cfg, a):
+    from .controle import bilan
+    from .etape import Etape, connexion
+
+    fs = connexion()
+    lots = lire_lots(a.lots)
+    t = bilan(fs, cfg, lots, espace=a.espace or "")
+    if t.empty:
+        print("[bilan] aucune mesure trouvee")
+        return
+    tot = t[t.lot == "TOTAL"]
+    vus = sorted(set(t.lot) - {"TOTAL"})
+    print(f"[bilan] lots mesures : {', '.join(vus)}")
+    for x in tot.itertuples():
+        print(f"[bilan]   {x.champ:28s} {x.taux_pct!s:>6} %  [{x.ic_bas} ; {x.ic_haut}]  n={x.n}")
+    e = Etape(0, fs=fs, cfg=cfg, espace=a.espace)
+    chemin = e.chemin_sortie(f"resultats/bilan/bilan_LS{min(lots):02d}-{max(lots):02d}.csv")
+    csv = t.to_csv(index=False).encode()
+    e.ecrire(chemin, csv)
+    from . import pages, suivi_mlflow
+
+    page = pages.bilan(t)
+    e.ecrire(chemin.replace(".csv", ".html"), page.encode())
+    print(f"[bilan] ecrit : {chemin} et .html")
+    suivi_mlflow.apres_bilan(cfg, t, lots, csv, page)
+
+
+def faire_inventaire(cfg, a):
+    import pandas as pd
+
+    from .etape import Etape, connexion
+    from .inventaire import inventaire
+
+    fs = connexion()
+    t = inventaire(fs, cfg, lire_lots(a.lots))
+    with pd.option_context("display.width", 250, "display.max_columns", 30):
+        print(t.drop(columns=["types"], errors="ignore").to_string(index=False))
+    e = Etape(0, fs=fs, cfg=cfg)
+    chemin = e.chemin_sortie("resultats/inventaire/inventaire_lots.csv")
+    e.ecrire(chemin, t.to_csv(index=False).encode())
+    print(f"[inventaire] ecrit : {chemin}")
 
 
 if __name__ == "__main__":
