@@ -16,6 +16,8 @@
 
   bilan --lots 1-12   : rassemble les mesures des lots (par lot et au total) dans resultats/bilan/
   inventaire --lots 1-12 : verifie les lots recus (zips, Fiqual, divergences) sans rien decompresser
+  jeu_ocr --lot N     : le jeu d'entrainement OCR d'un lot (une image par ligne de champ + texte attendu)
+  jeu_ocr --lots 1-12 : tous ces lots, puis jeux/ocr/lignes.csv (entrainement / validation / test)
 """
 import argparse
 
@@ -27,10 +29,12 @@ from .decoupe import Decoupe
 from .divergences import Divergences
 from .fiqual import Fiqual
 from .ingestion import Ingestion
+from .jeu_ocr import JeuOcr
 from .lecture import Lecture
 
 ETAPES = {"ingestion": Ingestion, "divergences": Divergences, "decoupe": Decoupe, "lecture": Lecture,
-          "consignes": Consignes, "fiqual": Fiqual, "controle": Controle}
+          "consignes": Consignes, "fiqual": Fiqual, "controle": Controle,
+          "jeu_ocr": JeuOcr}
 PRODUCTION = ["ingestion", "decoupe", "lecture", "consignes", "fiqual"]
 EVALUATION = ["divergences", "controle"]
 
@@ -52,6 +56,8 @@ def main(argv=None):
         return faire_bilan(cfg, a)
     if a.etape == "inventaire":
         return faire_inventaire(cfg, a)
+    if a.etape == "jeu_ocr" and a.lot is None:
+        return faire_jeu_ocr(cfg, a)
     if a.lot is None:
         p.error("--lot est obligatoire")
     if a.sujets:
@@ -103,6 +109,32 @@ def faire_bilan(cfg, a):
     e.ecrire(chemin.replace(".csv", ".html"), page.encode())
     print(f"[bilan] ecrit : {chemin} et .html")
     suivi_mlflow.apres_bilan(cfg, t, lots, csv, page)
+
+
+def faire_jeu_ocr(cfg, a):
+    """Le jeu OCR de chaque lot de --lots (deja fait : pas refait), puis l'assemblage avec les parties."""
+    from .etape import Etape, connexion
+    from .jeu_ocr import JeuOcr, assembler
+
+    fs = connexion()
+    lots = lire_lots(a.lots)
+    for lot in lots:
+        try:
+            JeuOcr(lot, fs=fs, cfg=cfg, essai=a.essai, refaire=a.refaire, espace=a.espace, limite=a.limite).lancer()
+        except SystemExit as e:
+            print(f"[jeu_ocr] LS{lot:02d} passe : {str(e).splitlines()[0]}")
+    if a.essai:
+        return
+    t = assembler(fs, cfg, lots, espace=a.espace or "")
+    if t.empty:
+        print("[jeu_ocr] aucun lot pret")
+        return
+    e = Etape(0, fs=fs, cfg=cfg, espace=a.espace)
+    chemin = e.chemin_sortie("jeux/ocr/lignes.csv")
+    e.ecrire(chemin, t.to_csv(index=False).encode())
+    resume = t.groupby(["partie", "champ"]).size().unstack(fill_value=0)
+    print(resume.to_string())
+    print(f"[jeu_ocr] {len(t)} lignes au total -> {chemin}")
 
 
 def faire_inventaire(cfg, a):

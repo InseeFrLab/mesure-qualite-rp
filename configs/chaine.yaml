@@ -145,3 +145,17 @@ suivi:                                      # MLflow, comme dans les notebooks (
   experience: fiqual-banc-essai
   etude: chaine-production
   partage: false                            # true : aussi le MLflow partage du projet (si l environnement l autorise)
+jeu_ocr:                                    # evaluation : le jeu d'entrainement OCR (donnees reelles, reste sur LS3)
+  sortie: "jeux/ocr/LS{lot:02d}"
+  champs:                                   # variable du formulaire (gabarit) -> champ du Fiqual (texte attendu)
+    NOM: NOM
+    PRENOM: PRENOM
+    JNAI: naissance.JOUR
+    MNAI: naissance.MOIS
+    ANAI: naissance.ANNEE
+    DPNAI: naissance.DEPARTEMENT
+    CNAI: naissance.COMMUNE
+  marge: 0.0015                             # marge autour de la zone du champ (serree : une seule ligne)
+  garder_vides: false                       # true : garder aussi les lignes vides (exemples "rien d'ecrit")
+  paralleles: 16
+  parties: {entrainement: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], validation: [11], test: [12]}

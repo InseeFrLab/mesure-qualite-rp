@@ -174,3 +174,20 @@ def test_mlflow_a_plat_et_vignette():
     Image.new("RGB", (1500, 300), "white").save(b, "PNG")
     assert vignette(b.getvalue()).startswith("<img src='data:image/jpeg;base64,")
     assert "absente" in vignette(None) and "illisible" in vignette(b"pas une image")
+
+
+def test_ligne_de_champ_dans_la_decoupe_du_bloc():
+    from mesure_qualite.chaine.jeu_ocr import boite, rectangle_dans_bloc
+
+    assert boite([0.5, 0.5, 0.1, 0.1], 0.6) == (0.0, 0.0, 1.0, 1.0)
+    # bloc cadre_nom du gabarit BI_2025 (marge 0.004) et sa ligne NOM ; toile 1654 x 4678 px
+    bloc, nom = [0.06189, 0.07743, 0.42845, 0.04898], [0.14114, 0.07906, 0.33184, 0.01128]
+    W, H = 1654, 4678
+    bx0, by0, bx1, by1 = boite(bloc, 0.004)
+    l, h = int(bx1 * W) - int(bx0 * W), int(by1 * H) - int(by0 * H)
+    x0, y0, x1, y1 = rectangle_dans_bloc(nom, 0.0, bloc, 0.004, l, h)
+    assert abs(x0 - (0.14114 - bx0) * W) <= 2 and abs(y0 - (0.07906 - by0) * H) <= 2
+    assert abs((x1 - x0) - 0.33184 * W) <= 3 and abs((y1 - y0) - 0.01128 * H) <= 3
+    # meme rapport si l'image du bloc a ete reduite de moitie
+    x0b, y0b, x1b, y1b = rectangle_dans_bloc(nom, 0.0, bloc, 0.004, l // 2, h // 2)
+    assert abs(x0b - x0 / 2) <= 2 and abs(y1b - y1 / 2) <= 2
