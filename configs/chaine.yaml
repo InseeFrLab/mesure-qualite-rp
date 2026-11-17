@@ -58,10 +58,18 @@ consignes:
     par_type: {entier: code, lieu: commune, departement: departement}   # entier = case ou code a cocher
     pays: {PRAN: DRAN, PNAI_P1: DPNAI_P1, PNAI_P2: DPNAI_P2}            # champ pays -> son departement
     plusieurs_cases: {}                     # champ -> max (defaut) | premier | a_verifier, si plusieurs cases cochees
+    pays_si_departement: null               # essaye sur LS12 : FAUX (PNAI et PRAN baissent), desactive
+    pays_garder_france: [PNAI_P1, PNAI_P2]   # LS12 : FRANCE ecrit par la personne est garde dans le Fiqual (115 et 107 cas) ; pas pour PRAN
   filtres:                                  # champ mis a blanc si la condition n'est pas remplie (question sautee)
     ILETU: {ETUD: ["1"]}                    # vu sur LS12 : ILETU vide dans le Fiqual quand ETUD = 2
     CETU: {ETUD: ["1"]}
     DETU: {ETUD: ["1"]}
+  vider_si:                                 # champ mis a blanc si un autre champ a l une de ces valeurs
+    adresse_travail.COMMUNE: {ILT: ["1"]}   # vu sur LS12 : ILT = 1 (travaille la ou il reside) -> commune vide (102/109)
+    adresse_travail.DEPARTEMENT: {ILT: ["1"]}
+  sexe_par_prenom:                          # case du sexe vide -> sexe deduit du prenom (LS12 : 51 justes / 53)
+    liste: ressources/listes/prenoms-2024-nat_csv.zip
+    seuil: 0.95
   listes:                                   # champ -> liste (relative a racine) ; NOM : pas de liste (perd plus qu'il ne gagne)
     PRENOM: ressources/listes/prenoms-2024-nat_csv.zip
 

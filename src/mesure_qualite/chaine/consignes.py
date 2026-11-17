@@ -125,10 +125,88 @@ def code_case(valeur, mods: list[tuple[str, str]], plusieurs: str = "max") -> st
         if plusieurs == "a_verifier":
             return "ILLISIBLE"
         return max(nums, key=int)
-    mots = re.sub(r"\bVIDE\b", " ", v).split()
-    texte = " ".join(mots)
-    cand = {c for c, l in mods if texte and (l == texte or l.startswith(texte) or texte in l.split())}
-    return cand.pop() if len(cand) == 1 else v
+    texte = " ".join(re.sub(r"[^A-Z' ]", " ", re.sub(r"\bVIDE\b", " ", v)).split())
+    if not texte:                                   # 'VIDE, VIDE' : aucune case cochee
+        return "VIDE"
+    cand = {c for c, l in mods if l == texte or l.startswith(texte) or texte in l.split()}
+    return cand.pop() if len(cand) == 1 else "ILLISIBLE"   # un texte sans code : jamais recopie tel quel
+
+
+def est_departement(d) -> bool:
+    """Un numero de departement francais (01-95, 2A, 2B, 971-976) ; 99 = etranger."""
+    d = norm(d)
+    return bool(re.fullmatch(r"(0[1-9]|[1-8]\d|9[0-5]|2A|2B|97[1-6])", d))
+
+
+def appliquer_vider_si(t: pd.DataFrame, vider_si: dict) -> tuple[pd.DataFrame, int]:
+    """vider_si : champ (ou sujet.champ) -> {autre_champ: [valeurs]} ; le champ est mis a blanc si l'autre champ a
+    l'une de ces valeurs (ex. commune du lieu de travail vide quand ILT = 1 : la personne travaille la ou elle reside).
+    Une condition sur un champ absent (pas encore lu) ne vide rien."""
+    if not vider_si:
+        return t, 0
+    t = t.copy()
+    valeurs = {}
+    for k, s, c, v in zip(t.cle, t.sujet, t.champ, t.lu):
+        valeurs[(k, c)] = valeurs[(k, f"{s}.{c}")] = norm(v).lstrip("0")
+    blancs, nouveaux = 0, []
+    for k, s, c, v in zip(t.cle, t.sujet, t.champ, t.lu):
+        cond = vider_si.get(f"{s}.{c}") or vider_si.get(c)
+        if cond and norm(v) not in ("", "VIDE") and any(valeurs.get((k, a)) in {str(x).lstrip("0") for x in vals}
+                                                        for a, vals in cond.items()):
+            nouveaux.append("")
+            blancs += 1
+        else:
+            nouveaux.append(v)
+    t["lu"] = nouveaux
+    return t, blancs
+
+
+def parts_masculines(octets: bytes) -> dict[str, float]:
+    """Fichier des prenoms de l'Insee (zip) -> {PRENOM: part des naissances de garcons (sexe 1)}."""
+    z = zipfile.ZipFile(io.BytesIO(octets))
+    interne = next(n for n in z.namelist() if n.lower().endswith((".csv", ".txt")))
+    brut = z.read(interne)
+    df = None
+    for enc in ("utf-8", "latin-1"):
+        try:
+            df = pd.read_csv(io.BytesIO(brut), sep=None, engine="python", encoding=enc, dtype=str)
+            break
+        except UnicodeDecodeError:
+            continue
+    df.columns = [str(c).strip().lower() for c in df.columns]
+    col_p = next(c for c in df.columns if "pren" in c or c == "preusuel")
+    col_s = next(c for c in df.columns if "sexe" in c)
+    col_n = next((c for c in df.columns if c in ("valeur", "nombre", "nb", "effectif")), None)
+    df["_n"] = pd.to_numeric(df[col_n], errors="coerce").fillna(0) if col_n else 1.0
+    df["_p"] = df[col_p].map(norm)
+    df = df[df._p.str.match(r"^[A-Z][A-Z' -]*$") & ~df._p.str.startswith(("AUTRES", "_"))]
+    tab = df.groupby(["_p", col_s])["_n"].sum().unstack(fill_value=0)
+    if "1" not in tab.columns:
+        return {}
+    tot = tab.sum(axis=1)
+    return {p: float(h / n) for p, h, n in zip(tab.index, tab["1"], tot) if n > 0}
+
+
+def sexe_par_prenom(t: pd.DataFrame, parts: dict, champ="SEXE", prenom="PRENOM", seuil=0.95) -> tuple[pd.DataFrame, int]:
+    """Case du sexe vide -> sexe deduit du (premier) prenom, s'il est sans ambiguite (part >= seuil). Comme la saisie
+    (verifie sur LS12 : 51 justes, 2 faux sur 53 prenoms decidables)."""
+    t = t.copy()
+    prenoms = {k: norm(v) for k, c, v in zip(t.cle, t.champ, t.lu) if c == prenom}
+    n, nouveaux = 0, []
+    for k, c, v in zip(t.cle, t.champ, t.lu):
+        if c == champ and norm(v) in ("", "VIDE"):
+            p = prenoms.get(k, "")
+            mots = [w for w in re.split(r"[ ]+", p) if w]
+            h = parts.get(mots[0]) if mots else None
+            if h is None and mots:
+                h = parts.get(mots[0].split("-")[0])
+            if h is not None and (h >= seuil or h <= 1 - seuil):
+                nouveaux.append("1" if h >= seuil else "2")
+                n += 1
+                continue
+        nouveaux.append(v)
+    t["lu"] = nouveaux
+    return t, n
 
 
 def appliquer_regles(t: pd.DataFrame, champs: dict, regles: dict, fonctions: dict) -> pd.DataFrame:
@@ -137,6 +215,8 @@ def appliquer_regles(t: pd.DataFrame, champs: dict, regles: dict, fonctions: dic
     par_type = regles.get("par_type") or {}
     plusieurs = regles.get("plusieurs_cases") or {}
     pays = regles.get("pays") or {}
+    si_dep = regles.get("pays_si_departement")
+    garder_france = set(regles.get("pays_garder_france") or [])
     t = t.copy()
     valeurs = {(k, c): v for k, c, v in zip(t.cle, t.champ, t.lu)}
     nouveaux = []
@@ -146,7 +226,13 @@ def appliquer_regles(t: pd.DataFrame, champs: dict, regles: dict, fonctions: dic
             continue
         typ, aide = champs[(s, c)]
         if c in pays:
-            nouveaux.append(fonctions["pays"](v, fonctions["departement"](valeurs.get((k, pays[c]), ""))))
+            d = fonctions["departement"](valeurs.get((k, pays[c]), ""))
+            if si_dep and est_departement(d):       # departement francais donne -> pays = FRANCE (comme la saisie)
+                nouveaux.append(si_dep)
+            elif c in garder_france and norm(v).startswith("FRANCE"):   # FRANCE ecrit : garde tel quel (saisie LS12)
+                nouveaux.append("FRANCE")
+            else:
+                nouveaux.append(fonctions["pays"](v, d))
             continue
         regle = par_type.get(typ)
         if regle == "code":
@@ -213,6 +299,8 @@ class Consignes(Etape):
         fonctions = {"commune": saisie.commune, "departement": saisie.departement, "pays": saisie.pays}
         t = appliquer_regles(t, champs, self.reglages().get("regles") or {}, fonctions)
         t, blancs = appliquer_filtres(t, self.reglages().get("filtres") or {})
+        t, vides = appliquer_vider_si(t, self.reglages().get("vider_si") or {})
+        blancs += vides
         t["lu_consigne"] = t["lu"].fillna("")
         t["dans_liste"], t["corrige"] = "", False
         comptes = {"lignes": len(t), "bulletins": int(t.cle.nunique()), "mis_a_blanc_par_filtre": blancs}
@@ -228,6 +316,12 @@ class Consignes(Etape):
                               "dans_liste": int((t.loc[m, "dans_liste"] == "True").sum()), "lignes": int(m.sum())}
             print(f"[consignes] {champ} : {comptes[champ]['corriges']} corriges par la liste, "
                   f"{comptes[champ]['dans_liste']}/{int(m.sum())} dans la liste")
+        sp = self.reglages().get("sexe_par_prenom")
+        if sp:
+            parts = parts_masculines(self.fs.cat(self.chemin(sp["liste"])))
+            t, n = sexe_par_prenom(t, parts, sp.get("champ", "SEXE"), sp.get("prenom", "PRENOM"), float(sp.get("seuil", 0.95)))
+            comptes["sexe_par_prenom"] = n
+            print(f"[consignes] {n} sexes deduits du prenom (case vide)")
         colonnes = ["cle", "scan", "sujet", "champ", "lu_brut", "lu_consigne", "lu", "dans_liste", "corrige"]
         if not self.essai:
             self.ecrire(self.fichier, t[colonnes].to_csv(index=False).encode())
