@@ -71,6 +71,10 @@ def main(argv=None):
         if m.get("statut") == "a_verifier" and not a.essai and etape.bloquante:
             print(f"[{nom}] statut a_verifier : la chaine s'arrete ici (voir le manifeste)")
             raise SystemExit(1)
+    if a.etape == "evaluation" and not a.essai:     # tout le lot dans MLflow avant de passer au lot suivant
+        from . import suivi_mlflow
+
+        suivi_mlflow.verifier_lot(cfg, a.lot, ETAPES)
 
 
 def lire_lots(texte: str) -> list[int]:

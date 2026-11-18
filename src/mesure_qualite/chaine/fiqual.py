@@ -122,3 +122,12 @@ class Fiqual(Etape):
               f"| a verifier : {len(av)} {comptes['a_verifier_par_raison']}")
         controles = {"une ligne par bulletin": len(lignes) == t.scan.nunique(), "au moins un champ place": bool(ecrites)}
         return comptes, controles
+
+    def pieces_mlflow(self) -> dict:
+        """Le Fiqual produit et les valeurs a verifier (donnees reelles : restent dans le MLflow de LS3)."""
+        res = {}
+        if self.fs.exists(self.fichier):
+            res["detail/" + self.fichier.rsplit("/", 1)[-1]] = self.fs.cat(self.fichier)
+        if self.fs.exists(f"{self.sortie}/a_verifier.csv"):
+            res["detail/a_verifier.csv"] = self.fs.cat(f"{self.sortie}/a_verifier.csv")
+        return res

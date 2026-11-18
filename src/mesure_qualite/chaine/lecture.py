@@ -111,3 +111,7 @@ class Lecture(Etape):
             print(f"[lecture] ecrit : {self.fichier}")
             comptes["fichier"] = self.fichier
         return comptes, controles
+
+    def pieces_mlflow(self) -> dict:
+        """Les reponses du modele (donnees reelles : restent dans le MLflow de LS3)."""
+        return {"detail/lectures.csv": self.fs.cat(self.fichier)} if self.fs.exists(self.fichier) else {}

@@ -329,3 +329,7 @@ class Consignes(Etape):
         controles = {"chaque lecture a sa valeur": len(t) == len(lec),
                      "aucun bulletin sans scan": bool(t.scan.notna().all() and (t.scan != "").all())}
         return comptes, controles
+
+    def pieces_mlflow(self) -> dict:
+        """Les valeurs avant / apres consignes (donnees reelles : restent dans le MLflow de LS3)."""
+        return {"detail/consignes.csv": self.fs.cat(self.fichier)} if self.fs.exists(self.fichier) else {}

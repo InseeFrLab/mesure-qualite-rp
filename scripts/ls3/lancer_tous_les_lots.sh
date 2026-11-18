@@ -4,6 +4,8 @@
 # et un run deja dans MLflow n est pas renvoye.
 # Jetons S3 : relus dans ~/.aws/credentials avant chaque essai. S ils ont expire, le script ATTEND (sans rien casser)
 # qu on recolle le bloc d Onyxia dans un terminal, puis repart tout seul.
+# Service de modeles : s il ne repond plus (panne), le script ATTEND qu il revienne (sonde toutes les 10 min),
+# sans compter d essai et sans passer au lot suivant.
 # Usage (dans le terminal qui a la cle du service et les variables MLflow) :
 #   nohup bash ~/work/outils_ls3/lancer_tous_les_lots.sh > ~/work/journaux/tous_les_lots.log 2>&1 &
 set -uo pipefail
@@ -14,6 +16,7 @@ cd ~/work/depot-gitlab
 export PYTHONPATH="$HOME/work/depot-gitlab/src"
 export MQRP_ENVIRONNEMENT="$HOME/work/config_ls3/ls3.yaml"
 PY=/tmp/mqrp-venv/bin/python
+export PYTHONUNBUFFERED=1
 [ -x "$PY" ] || { echo "venv absent : bash ~/work/demarrer_ls3.sh"; exit 1; }
 
 jetons() {   # relit les jetons du fichier ecrit par le bloc d Onyxia (rien n est affiche)
@@ -39,12 +42,27 @@ attendre_jetons() {   # jusqu a 3 jours d attente, verification toutes les 10 mi
   echo "jetons toujours expires apres 3 jours : arret"; exit 1
 }
 
+attendre_service() {   # jusqu a 3 jours d attente, sonde toutes les 10 min
+  for i in $(seq 1 432); do
+    $PY ~/work/outils_ls3/sonde_service.py >/dev/null 2>&1 && { [ "$i" -gt 1 ] && echo "+++++ $(date '+%a %d %H:%M') service de modeles revenu"; return 0; }
+    [ "$i" = 1 ] && echo "!!!!! $(date '+%a %d %H:%M') SERVICE DE MODELES INDISPONIBLE : on attend qu il revienne (sonde toutes les 10 min)"
+    sleep 600
+  done
+  echo "service toujours indisponible apres 3 jours : arret"; exit 1
+}
+
 for LOT in $LOTS; do
   echo "===== LS$LOT : debut $(date '+%a %d %H:%M') ====="
-  ok=0
-  for essai in 1 2 3 4 5; do
+  ok=0; essai=0
+  while [ "$essai" -lt 5 ]; do
     attendre_jetons
+    attendre_service
     if $PY -m mesure_qualite.chaine tout --lot "$LOT"; then ok=1; break; fi
+    if ! $PY ~/work/outils_ls3/sonde_service.py >/dev/null 2>&1; then
+      echo "----- LS$LOT : arret du au service de modeles (essai non compte), on attend qu il revienne -----"
+      continue
+    fi
+    essai=$((essai + 1))
     echo "----- LS$LOT : production arretee (essai $essai/5), reprise dans 10 min -----"
     sleep 600
   done

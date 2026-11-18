@@ -85,7 +85,8 @@ def envoyer(cfg: dict, cle: str, nom_run: str, etiquettes: dict, params: dict, m
         return
 
     def fonction():
-        deja = mlflow.search_runs(filter_string=f"tags.chaine_cle = '{cle}'", max_results=1)
+        deja = mlflow.search_runs(filter_string=f"tags.chaine_cle = '{cle}' and tags.chaine_complet = 'oui'",
+                                  max_results=1)
         if len(deja):
             print(f"[mlflow] {nom_run} : deja enregistre, rien a renvoyer")
             return "deja"
@@ -107,6 +108,8 @@ def envoyer(cfg: dict, cle: str, nom_run: str, etiquettes: dict, params: dict, m
                     f.write_bytes(contenu if isinstance(contenu, bytes) else str(contenu).encode("utf-8"))
                 if pieces:
                     mlflow.log_artifacts(d)
+            # marque le run complet seulement quand tout est envoye : un run interrompu sera refait
+            mlflow.set_tags({"chaine_pieces": ",".join(sorted(pieces or {}))[:500], "chaine_complet": "oui"})
             return run.info.run_id
 
     try:
@@ -169,3 +172,65 @@ def apres_bilan(cfg: dict, t, lots: list[int], csv: bytes, page: str) -> None:
             {"campagne": "bilan", "chaine_etape": "bilan", "lots_mesures": " ".join(faits),
              "lecteur": cfg.get("lecture", {}).get("lecteur", "")},
             {"lots": f"{min(lots)}-{max(lots)}"}, mesures, {"synthese.html": page, "tableaux/bilan.csv": csv})
+
+
+# ---------------------------------------------------------------- verification avant de passer au lot suivant
+ETAPES_DU_LOT = ["decoupe", "lecture", "consignes", "fiqual", "controle"]
+PIECES_CONTROLE = ["synthese.html", "detail/erreurs.html", "tableaux/mesure.csv"]
+
+
+def runs_du_lot(cfg: dict, lot: int):
+    """{chaine_cle: pieces} des runs COMPLETS du lot dans MLflow (serveur du terminal), ou None si MLflow ne repond pas."""
+    try:
+        import mlflow
+
+        d = mlflow.search_runs(experiment_names=[reglages_suivi(cfg)["experience"]], max_results=500,
+                               filter_string=f"tags.campagne = 'LS{lot:02d}' and tags.chaine_complet = 'oui'")
+    except Exception as e:  # noqa: BLE001
+        print(f"[mlflow] ne repond pas : {type(e).__name__} {str(e)[:150]}")
+        return None
+    if not len(d):
+        return {}
+    pieces = d["tags.chaine_pieces"] if "tags.chaine_pieces" in d else [""] * len(d)
+    return {c: str(p or "") for c, p in zip(d["tags.chaine_cle"], pieces)}
+
+
+def verifier_lot(cfg: dict, lot: int, classes: dict, attente_s: int = 600, essais: int = 432) -> None:
+    """Avant de passer au lot suivant : chaque etape faite du lot a son run complet dans MLflow, et le controle a
+    ses pages (synthese.html, detail/erreurs.html, mesure.csv). Renvoie ce qui manque ; si MLflow ne repond pas,
+    ATTEND (10 min entre deux essais, 3 jours au plus) puis arrete la chaine (SystemExit)."""
+    import json
+    import time
+
+    if not reglages_suivi(cfg)["actif"]:
+        return
+    for i in range(essais):
+        etapes = []
+        for nom in ETAPES_DU_LOT:
+            e = classes[nom](lot, cfg=cfg)
+            if e.fs.exists(e.manifeste_chemin):
+                etapes.append((e, json.loads(e.fs.cat(e.manifeste_chemin))))
+        presents = runs_du_lot(cfg, lot)
+        if presents is not None:
+            manquants = [(e, m) for e, m in etapes if f"{e.espace}|LS{lot:02d}|{e.nom}|{m.get('date')}" not in presents]
+            for e, m in manquants:
+                print(f"[mlflow] LS{lot:02d}-{e.nom} absent de MLflow : envoi")
+                apres_etape(e, m)
+            presents = runs_du_lot(cfg, lot) if manquants else presents
+        if presents is not None:
+            restent = [e.nom for e, m in etapes if f"{e.espace}|LS{lot:02d}|{e.nom}|{m.get('date')}" not in presents]
+            ctrl = next(((e, m) for e, m in etapes if e.nom == "controle"), None)
+            pieces_ok = True
+            if ctrl:
+                cle = f"{ctrl[0].espace}|LS{lot:02d}|controle|{ctrl[1].get('date')}"
+                pieces_ok = all(p in presents.get(cle, "") for p in PIECES_CONTROLE)
+            if not restent and pieces_ok:
+                print(f"[mlflow] LS{lot:02d} : {len(etapes)} runs complets dans MLflow"
+                      f"{' (controle avec synthese.html, erreurs.html, mesure.csv)' if ctrl else ''} : on peut continuer")
+                return
+            print(f"[mlflow] LS{lot:02d} : manque encore {restent or ''}{'' if pieces_ok else ' pages du controle'}")
+        if i == 0:
+            print(f"!!!!! {time.strftime('%a %d %H:%M')} MLFLOW : LS{lot:02d} PAS ENCORE ENREGISTRE ; on attend avant le lot "
+                  "suivant (nouvel essai toutes les 10 min ; verifier MLFLOW_TRACKING_USERNAME / PASSWORD)")
+        time.sleep(attente_s)
+    raise SystemExit(f"[mlflow] LS{lot:02d} toujours pas enregistre dans MLflow apres {essais * attente_s // 3600} h : arret")

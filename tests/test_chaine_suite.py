@@ -191,3 +191,60 @@ def test_ligne_de_champ_dans_la_decoupe_du_bloc():
     # meme rapport si l'image du bloc a ete reduite de moitie
     x0b, y0b, x1b, y1b = rectangle_dans_bloc(nom, 0.0, bloc, 0.004, l // 2, h // 2)
     assert abs(x0b - x0 / 2) <= 2 and abs(y1b - y1 / 2) <= 2
+
+
+def test_consignes_cases_pays_vider_si_et_sexe():
+    import io
+    import zipfile
+
+    import pandas as pd
+
+    from mesure_qualite.chaine.consignes import (appliquer_vider_si, code_case, est_departement, parts_masculines,
+                                                  sexe_par_prenom)
+
+    assert code_case("VIDE, VIDE, 2", []) == "2"
+    assert code_case("VIDE, VIDE", []) == "VIDE"
+    assert code_case("VIDE, VIDE, K", []) == "ILLISIBLE"
+    assert est_departement("75") and est_departement("2A") and est_departement("974")
+    assert not est_departement("99") and not est_departement("VIDE") and not est_departement("")
+    t = pd.DataFrame({"cle": ["a", "a", "b", "b"], "sujet": ["adresse_travail", "lieu_travail"] * 2,
+                      "champ": ["COMMUNE", "ILT"] * 2, "lu": ["PARIS", "1", "LYON", "2"]})
+    v, n = appliquer_vider_si(t, {"adresse_travail.COMMUNE": {"ILT": ["1"]}})
+    assert n == 1 and list(v.lu) == ["", "1", "LYON", "2"]
+    v, n = appliquer_vider_si(t[t.champ == "COMMUNE"], {"adresse_travail.COMMUNE": {"ILT": ["1"]}})
+    assert n == 0                                         # ILT pas encore lu : on ne vide rien
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("p.csv", "sexe;prenom;periode;valeur\n1;PIERRE;2000;90\n2;PIERRE;2000;1\n2;MARIE;2000;50\n"
+                            "1;CAMILLE;2000;5\n2;CAMILLE;2000;5\n")
+    parts = parts_masculines(b.getvalue())
+    assert parts["PIERRE"] > 0.95 and parts["MARIE"] == 0.0 and parts["CAMILLE"] == 0.5
+    s = pd.DataFrame({"cle": list("aabbcc"), "champ": ["SEXE", "PRENOM"] * 3,
+                      "lu": ["VIDE", "PIERRE PAUL", "", "MARIE", "", "CAMILLE"]})
+    r, n = sexe_par_prenom(s, parts)
+    assert n == 2 and list(r.lu)[::2] == ["1", "2", ""]
+
+
+def test_pays_france_ecrit_garde_pour_les_parents():
+    import pandas as pd
+
+    from mesure_qualite.chaine.consignes import appliquer_regles
+
+    t = pd.DataFrame({"cle": ["a"] * 4, "sujet": ["naissance_parents", "naissance_parents", "residence", "residence"],
+                      "champ": ["PNAI_P1", "DPNAI_P1", "PRAN", "DRAN"], "lu": ["France", "75", "FRANCE", "75"]})
+    champs = {("naissance_parents", "PNAI_P1"): ("lieu", ""), ("naissance_parents", "DPNAI_P1"): ("departement", ""),
+              ("residence", "PRAN"): ("lieu", ""), ("residence", "DRAN"): ("departement", "")}
+    f = {"commune": str, "departement": str, "pays": lambda v, d: "" if d else str(v).upper()}
+    r = appliquer_regles(t, champs, {"pays": {"PNAI_P1": "DPNAI_P1", "PRAN": "DRAN"}, "pays_garder_france": ["PNAI_P1"],
+                                     "par_type": {"departement": "departement"}}, f)
+    assert list(r.lu) == ["FRANCE", "75", "", "75"]
+
+
+def test_pieces_mlflow_des_etapes_du_lot():
+    from mesure_qualite.chaine.consignes import Consignes
+    from mesure_qualite.chaine.fiqual import Fiqual
+    from mesure_qualite.chaine.lecture import Lecture
+    from mesure_qualite.chaine.suivi_mlflow import ETAPES_DU_LOT, PIECES_CONTROLE
+
+    assert all(hasattr(c, "pieces_mlflow") for c in (Lecture, Consignes, Fiqual))
+    assert ETAPES_DU_LOT[-1] == "controle" and "detail/erreurs.html" in PIECES_CONTROLE
