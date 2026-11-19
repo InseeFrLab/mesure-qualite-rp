@@ -109,6 +109,23 @@ def juger(produit: dict, recu: dict, colonnes: dict[str, int], divergences: dict
     return pd.DataFrame(lignes), sujets
 
 
+def lire_excel(octets: bytes) -> pd.DataFrame:
+    """Un fichier Excel recu (divergences). Si openpyxl manque (image des pods Argo), on l'installe depuis
+    le depot de paquets de la plateforme (PIP_INDEX_URL), une fois, puis on lit."""
+    try:
+        import openpyxl  # noqa: F401
+    except ImportError:
+        import importlib
+        import site
+        import subprocess
+        import sys
+        print("[controle] openpyxl absent : installation")
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--user", "openpyxl"], check=True)
+        sys.path.append(site.getusersitepackages())
+        importlib.invalidate_caches()
+    return pd.read_excel(io.BytesIO(octets), dtype=str).fillna("")
+
+
 class Controle(Etape):
     nom = "controle"
     bloquante = False
@@ -145,7 +162,7 @@ class Controle(Etape):
         if not self.fs.exists(chemin):
             print(f"[controle] pas de fichier de divergences pour LS{self.lot:02d} ({chemin}) : tout est juge en A")
             return {}
-        d = pd.read_excel(io.BytesIO(self.fs.cat(chemin)), dtype=str).fillna("")
+        d = lire_excel(self.fs.cat(chemin))
         d.columns = [re.sub(r"[\s\-]+", "_", c.strip().upper()) for c in d.columns]
         d["cle"] = d.NOM_IMAGE.map(cle_image)
         champ_de = {}
