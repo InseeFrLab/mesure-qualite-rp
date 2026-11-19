@@ -265,6 +265,103 @@ def appliquer_filtres(t: pd.DataFrame, filtres: dict) -> tuple[pd.DataFrame, int
     return t, blancs
 
 
+# ---- lieux : remettre chaque information dans son champ (consignes C11, C12, C14, CP17 ; fonctions pures, testees) ----
+OUTRE_MER = {"971": "GUADELOUPE", "972": "MARTINIQUE", "973": "GUYANE", "974": "LA REUNION",
+             "975": "SAINT PIERRE ET MIQUELON", "976": "MAYOTTE", "977": "SAINT BARTHELEMY", "978": "SAINT MARTIN",
+             "984": "TERRES AUSTRALES", "986": "WALLIS ET FUTUNA", "987": "POLYNESIE FRANCAISE",
+             "988": "NOUVELLE CALEDONIE", "989": "ILES CLIPPERTON"}          # CP17 : liste des DROM et COM
+ETATS_VILLES = {"LUXEMBOURG", "ANDORRE", "MONACO", "SAINT MARIN", "VATICAN", "PANAMA", "GUATEMALA", "BELIZE",
+                "DJIBOUTI", "KOWEIT", "SINGAPOUR"}                         # CP17 : commune ET pays
+
+
+def cle_lieu(s) -> str:
+    """Forme de comparaison d'un libelle de lieu (comme les dictionnaires de la saisie : L ABERGEMENT, SAINT ...)."""
+    s = re.sub(r"[^A-Z0-9]+", " ", norm(s)).strip()
+    s = re.sub(r"(^| )STE( |$)", r"\1SAINTE\2", s)
+    return re.sub(r"(^| )ST( |$)", r"\1SAINT\2", s)
+
+
+def _texte(octets: bytes) -> list[str]:
+    try:
+        t = octets.decode("utf-8")
+    except UnicodeDecodeError:
+        t = octets.decode("latin-1")
+    return [x.strip() for x in t.replace("\r", "\n").split("\n") if x.strip()]
+
+
+def lire_communes(octets: bytes) -> dict[str, set[str]]:
+    """Dictionnaire des communes de la saisie (DEP|code_dep|code_commune|ncc2) -> {libelle: {codes departement}}."""
+    res = defaultdict(set)
+    for x in _texte(octets)[1:]:
+        morceaux = x.split("|")
+        if len(morceaux) >= 4 and morceaux[3]:
+            res[cle_lieu(morceaux[3])].add(morceaux[1].strip())
+    return dict(res)
+
+
+def lire_pays(octets: bytes) -> set[str]:
+    """Dictionnaire des pays de la saisie (un pays par ligne, en-tete « pays »)."""
+    return {cle_lieu(x) for x in _texte(octets) if x.strip().lower() != "pays"}
+
+
+def _vide(v) -> bool:
+    return norm(v) in ABSTENTIONS
+
+
+def retablir_lieu(commune, dep, dep_brut, pays, communes: dict, pays_connus: set) -> tuple[str, str, str, list]:
+    """Une commune, un departement (deja au format), le departement LU (brut) et un pays -> les memes, chacun dans son
+    champ, et la liste des regles appliquees :
+      pays_dans_commune  (C11, CP17) : un pays du dictionnaire ecrit dans la commune -> PAYS ; commune a blanc,
+                                       sauf les 11 Etats-villes (gardes dans les deux champs) ;
+      commune_outre_mer  (C12, C13)  : 97 / 98 lus (case DOM non lue) -> 3e chiffre d'apres la commune, sans
+                                       ambiguite ; jamais deduit de la seule commune (C11 : departement saisi) ;
+      pays_outre_mer     (CP17)      : departement d'outre-mer et pays vide -> PAYS = libelle du territoire.
+    Le dictionnaire n'est utilise que sans ambiguite (C14) ; sinon rien ne change."""
+    regles = []
+    kc = "" if _vide(commune) else cle_lieu(commune)
+    noms_om = set(OUTRE_MER.values())
+    if kc and _vide(pays) and kc in pays_connus and kc not in noms_om:
+        pays = kc
+        if kc not in ETATS_VILLES:
+            commune, kc = "", ""
+        regles.append("pays_dans_commune")
+    if kc and _vide(dep):
+        codes = communes.get(kc, set())
+        om = {x for x in codes if x in OUTRE_MER}
+        lus = re.sub(r"\D", "", norm(dep_brut))[:2]
+        choix = None                    # jamais deduit de la seule commune (C11 ; LS01 : 68 faux sur 83)
+        if lus in ("97", "98"):
+            cand = {x for x in om if x.startswith(lus)}
+            choix = next(iter(cand)) if len(cand) == 1 else None
+        if choix:
+            dep = choix
+            regles.append("commune_outre_mer")
+    if str(dep).strip() in OUTRE_MER and _vide(pays):
+        pays = OUTRE_MER[str(dep).strip()]
+        regles.append("pays_outre_mer")
+    return commune, dep, pays, regles
+
+
+def retablir_lieux(t: pd.DataFrame, groupes: dict, communes: dict, pays_connus: set) -> tuple[pd.DataFrame, dict]:
+    """t : cle, sujet, champ, lu, lu_brut. groupes : sujet -> (champ commune, champ departement, champ pays)."""
+    t = t.copy()
+    comptes = defaultdict(int)
+    for nom_sujet, (cc, dc, pc) in groupes.items():
+        sous = t[t.sujet == nom_sujet]
+        ou = {(k, ch): i for i, k, ch in zip(sous.index, sous.cle, sous.champ)}
+        for k in sous.cle.unique():
+            ic, idep, ip = ou.get((k, cc)), ou.get((k, dc)), ou.get((k, pc))
+            if ic is None or idep is None or ip is None:
+                continue
+            c, d, p, r = retablir_lieu(t.at[ic, "lu"], t.at[idep, "lu"], t.at[idep, "lu_brut"], t.at[ip, "lu"],
+                                       communes, pays_connus)
+            if r:
+                t.at[ic, "lu"], t.at[idep, "lu"], t.at[ip, "lu"] = c, d, p
+                for x in r:
+                    comptes[f"{nom_sujet}.{x}"] += 1
+    return t, dict(comptes)
+
+
 class Consignes(Etape):
     nom = "consignes"
 
@@ -305,6 +402,15 @@ class Consignes(Etape):
         t["dans_liste"], t["corrige"] = "", False
         comptes = {"lignes": len(t), "bulletins": int(t.cle.nunique()), "mis_a_blanc_par_filtre": blancs}
         print(f"[consignes] regles par type appliquees | {blancs} valeurs mises a blanc par les filtres")
+        lx = self.reglages().get("lieux")
+        if lx:                                      # C11, CP17 : chaque information de lieu dans son champ
+            dossier = str(lx["dictionnaires"]).rstrip("/")
+            communes = lire_communes(self.fs.cat(self.chemin(f"{dossier}/{lx['communes']}")))
+            pays_connus = lire_pays(self.fs.cat(self.chemin(f"{dossier}/{lx['pays']}")))
+            t, nl = retablir_lieux(t, {s: tuple(v) for s, v in lx["groupes"].items()}, communes, pays_connus)
+            t["lu_consigne"] = t["lu"].fillna("")
+            comptes["lieux"] = nl
+            print(f"[consignes] lieux remis dans leur champ (C11, CP17) : {nl}")
         for champ, liste in (self.reglages().get("listes") or {}).items():
             mots = lire_liste(self.fs.cat(self.chemin(liste)))
             idx = index_suppressions(mots)

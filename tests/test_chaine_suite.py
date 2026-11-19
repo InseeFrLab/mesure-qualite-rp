@@ -248,3 +248,24 @@ def test_pieces_mlflow_des_etapes_du_lot():
 
     assert all(hasattr(c, "pieces_mlflow") for c in (Lecture, Consignes, Fiqual))
     assert ETAPES_DU_LOT[-1] == "controle" and "detail/erreurs.html" in PIECES_CONTROLE
+
+
+def test_lieux_outre_mer_et_pays_dans_la_commune():
+    from mesure_qualite.chaine.consignes import cle_lieu, lire_communes, lire_pays, retablir_lieu
+    com = lire_communes("DEP|code_dep|code_commune|ncc2\r\n976|976|605|CHICONI\r\n98|976|605|CHICONI\r\n"
+                        "974|974|415|SAINT PIERRE\r\n975|975|502|SAINT PIERRE\r\n17|17|306|SAINT PIERRE\r\n"
+                        "75|75|056|PARIS\r\n".encode())
+    pays = lire_pays("pays\r\nMADAGASCAR\r\nMONACO\r\nCOMORES\r\n".encode())
+    assert cle_lieu("St-Pierre") == "SAINT PIERRE" and pays == {"MADAGASCAR", "MONACO", "COMORES"}
+    assert retablir_lieu("Chiconi", "", "97", "VIDE", com, pays) == ("Chiconi", "976", "MAYOTTE",
+                                                                     ["commune_outre_mer", "pays_outre_mer"])
+    assert retablir_lieu("Chiconi", "", "", "", com, pays)[3] == []                  # rien lu : on ne deduit pas
+    assert retablir_lieu("Madagascar", "", "", "", com, pays) == ("", "", "MADAGASCAR", ["pays_dans_commune"])
+    assert retablir_lieu("Monaco", "", "", "", com, pays)[:3] == ("Monaco", "", "MONACO")
+    assert retablir_lieu("X", "974", "974", "", com, pays)[2] == "LA REUNION"
+    assert retablir_lieu("Saint Pierre", "", "", "", com, pays)[3] == []              # ambigu : rien ne change
+    assert retablir_lieu("Saint Pierre", "", "97", "", com, pays)[3] == []            # 974 et 975 : toujours ambigu
+    assert retablir_lieu("Saint Pierre", "", "974", "", com, pays)[3] == []           # departement deja lu : on ne touche pas
+    assert retablir_lieu("Paris", "75", "75", "", com, pays)[3] == []                 # metropole : rien
+    assert retablir_lieu("Chiconi", "", "97", "COMORES", com, pays)[2] == "COMORES"   # pays ecrit : garde
+

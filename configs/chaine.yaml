@@ -67,6 +67,11 @@ consignes:
   vider_si:                                 # champ mis a blanc si un autre champ a l une de ces valeurs
     adresse_travail.COMMUNE: {ILT: ["1"]}   # vu sur LS12 : ILT = 1 (travaille la ou il reside) -> commune vide (102/109)
     adresse_travail.DEPARTEMENT: {ILT: ["1"]}
+  lieux:                                    # C11, CP17 : chaque information de lieu dans son champ (dictionnaires de la saisie)
+    dictionnaires: ressources/listes/dictionnaires_saisie
+    communes: communes2026_geo2025.txt      # collecte 2026
+    pays: pays.txt
+    groupes: {naissance: [COMMUNE, DEPARTEMENT, PAYS]}
   sexe_par_prenom:                          # case du sexe vide -> sexe deduit du prenom (LS12 : 51 justes / 53)
     liste: ressources/listes/prenoms-2024-nat_csv.zip
     seuil: 0.95
