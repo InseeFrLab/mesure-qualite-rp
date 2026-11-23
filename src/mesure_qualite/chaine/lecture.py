@@ -72,7 +72,8 @@ class Lecture(Etape):
                 raise SystemExit(f"[lecture] cle du service absente : {e}\n  -> read -s OPENAI_API_KEY && export OPENAI_API_KEY")
         morceaux, comptes, controles = [], {}, {}
         for nom, (s, t) in self.images_par_sujet().items():
-            cache = lc.chemin_cache(self.dossier_cache(), campagne, nom, lecteur, version)
+            v = (r.get("versions") or {}).get(nom, version)          # une version par question (ex. naissance : V2)
+            cache = lc.chemin_cache(self.dossier_cache(), campagne, nom, lecteur, v)
             images = {k: (lambda c=c: stockage.lire_octets(c)) for k, c in zip(t.cle, t.decoupe)}
             if self.essai:
                 deja = lc.lire_cache(cache, s.noms_champs)
@@ -89,7 +90,7 @@ class Lecture(Etape):
 
             lc.lire = lire_avec_pause
             try:
-                lus, bilan = lc.lire_tout(lecteur, version, consigne(s, version), s.noms_champs, images, cache,
+                lus, bilan = lc.lire_tout(lecteur, v, consigne(s, v), s.noms_champs, images, cache,
                                           lc.Compteurs(), paralleles=int(r.get("paralleles", 1)),
                                           duree_max_minutes=float(r.get("duree_max_minutes", 600)))
             finally:

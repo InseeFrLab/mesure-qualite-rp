@@ -41,6 +41,7 @@ from reference import mesurer, normaliser  # noqa: E402
 
 CACHE = Path("/tmp/jeu_ocr")
 LOCAL = Path("/tmp/ocr_maison")
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 # ---------------------------------------------------------------- le reseau
@@ -177,7 +178,7 @@ def lire_tout(modele, imgs, batch=64):
     with torch.no_grad():
         for paquet in lots(len(imgs), [a.shape[1] for a in imgs], batch, False):
             x, lw = tenseur([imgs[i] for i in paquet], False)
-            s, l2 = modele(x, lw)
+            s, l2 = modele(x.to(next(modele.parameters()).device), lw)
             for i, txt in zip(paquet, decoder(s, l2, MODELE_ALPHABET)):
                 lus[i] = txt
     return lus
@@ -238,12 +239,22 @@ def main(argv=None):
     p.add_argument("--lr", type=float, default=None, help="3e-4 (zero) ou 1e-4 (popp) par defaut")
     p.add_argument("--threads", type=int, default=32)
     p.add_argument("--limite", type=int, default=None, help="essai court : n lignes, rien n'est ecrit")
+    p.add_argument("--depuis", default=None, help="ajustement : part de ce modele deja entraine (ex. zero-h64-p100), "
+                   "meme hauteur ; lr 3e-5 par defaut")
+    p.add_argument("--jeu", default="jeux/ocr/lignes.csv", help="le jeu (relatif a la racine) ; BI + FL : jeux/ocr/lignes_bi_fl.csv")
     a = p.parse_args(argv)
     torch.set_num_threads(a.threads)
     random.seed(0)
     torch.manual_seed(0)
     hauteur = a.hauteur or (128 if a.depart == "popp" else 64)
     lr = a.lr or (1e-4 if a.depart == "popp" else 3e-4)
+    ancien = None
+    if a.depuis:
+        _fs, _cfg = connexion(), configuration()
+        _f = LOCAL / a.depuis / "meilleur.pt"
+        _o = _f.read_bytes() if _f.exists() else _fs.cat(f"{_cfg['racine_complete']}/resultats/ocr_maison/{a.depuis}/meilleur.pt")
+        ancien = torch.load(io.BytesIO(_o), weights_only=False, map_location="cpu")
+        hauteur, lr = int(ancien["reglages"]["hauteur"]), a.lr or 3e-5
     essai = bool(a.limite)
 
     fs, cfg = connexion(), configuration()
@@ -251,7 +262,8 @@ def main(argv=None):
     nom = suivi_mlflow.nom_mlflow(a.nom)
     sortie_s3 = f"{racine}/resultats/ocr_maison/{nom}"
     local = LOCAL / nom
-    t = pd.read_csv(io.BytesIO(fs.cat(f"{racine}/jeux/ocr/lignes.csv")), dtype=str).fillna("")
+    t = pd.read_csv(io.BytesIO(fs.cat(f"{racine}/{a.jeu}")), dtype=str).fillna("")
+    print(f"[entrainer] jeu : {a.jeu}")
     t["cible"] = [normaliser(x) for x in t.texte]
     t = t[t.cible != ""]
     tr, va, te = (t[t.partie == x].reset_index(drop=True) for x in ("entrainement", "validation", "test"))
@@ -263,6 +275,10 @@ def main(argv=None):
         tr, va, te = tr.sample(min(a.limite, len(tr)), random_state=0), va.head(a.limite // 3), te.head(a.limite // 3)
         tr, va, te = tr.reset_index(drop=True), va.reset_index(drop=True), te.reset_index(drop=True)
     MODELE_ALPHABET = sorted(set("".join(t.cible)))
+    if ancien is not None:
+        nouveaux = sorted(set(MODELE_ALPHABET) - set(ancien["alphabet"]))
+        MODELE_ALPHABET = sorted(set(MODELE_ALPHABET) | set(ancien["alphabet"]))
+        print(f"[entrainer] depuis {a.depuis} (epoque {ancien.get('epoque')}) : {len(nouveaux)} signe(s) nouveau(x) {nouveaux}")
     print(f"[entrainer] {nom} | depart {a.depart}, hauteur {hauteur}, lr {lr}, part {a.part} | entrainement {len(tr)}, "
           f"validation {len(va)}, test {len(te)} lignes | alphabet {len(MODELE_ALPHABET)} signes")
 
@@ -275,6 +291,18 @@ def main(argv=None):
     modele = Crnn(len(MODELE_ALPHABET) + 1, hauteur)
     if a.depart == "popp":
         depart_popp(modele)
+    if ancien is not None:
+        sd = {k: v for k, v in ancien["modele"].items() if not k.startswith("linear.")}
+        modele.load_state_dict(sd, strict=False)
+        with torch.no_grad():
+            w, b = ancien["modele"]["linear.weight"], ancien["modele"]["linear.bias"]
+            for j, c in enumerate(["<blanc>"] + list(ancien["alphabet"])):
+                i = 0 if j == 0 else MODELE_ALPHABET.index(c) + 1
+                modele.linear.weight[i] = w[j]
+                modele.linear.bias[i] = b[j]
+        print(f"[entrainer] {len(sd)} poids repris + couche de sortie recopiee signe par signe")
+    modele.to(DEVICE)
+    print(f"[entrainer] calcul sur {DEVICE}")
     optim = torch.optim.Adam(modele.parameters(), lr=lr)
     ctc = nn.CTCLoss(blank=0, zero_infinity=True)
     histo, meilleur, sans_progres, ep0 = [], None, 0, 0
@@ -290,7 +318,7 @@ def main(argv=None):
         histo, meilleur, sans_progres, ep0 = ck["histo"], ck["meilleur"], ck["sans_progres"], ck["epoque"]
         print(f"[entrainer] reprise apres l'epoque {ep0} (meilleur CER validation {meilleur})")
 
-    reglages = {"depart": a.depart, "hauteur": hauteur, "lr": lr, "part": a.part, "batch": a.batch,
+    reglages = {"depart": a.depart, "depuis": a.depuis, "jeu": a.jeu, "hauteur": hauteur, "lr": lr, "part": a.part, "batch": a.batch,
                 "epoques_max": a.epoques, "patience": a.patience, "alphabet": "".join(MODELE_ALPHABET),
                 "lignes_entrainement": len(tr), "bulletins_entrainement": tr.cle.nunique(),
                 "reseau": "CRNN conv 12-24-48-48, pools 2-2-0-2, LSTM 3x256 bidirectionnel, CTC"}
@@ -312,9 +340,9 @@ def main(argv=None):
             paquets = lots(len(tr), [x.shape[1] for x in images["entrainement"]], a.batch, True)
             for k, paquet in enumerate(paquets):
                 x, lw = tenseur([images["entrainement"][i] for i in paquet], True)
-                s, l2 = modele(x, lw)
+                s, l2 = modele(x.to(DEVICE), lw)
                 cib = [cibles[i] for i in paquet]
-                loss = ctc(F.log_softmax(s, -1), torch.tensor([c for y in cib for c in y]), torch.tensor(l2),
+                loss = ctc(F.log_softmax(s, -1), torch.tensor([c for y in cib for c in y], device=DEVICE), torch.tensor(l2),
                            torch.tensor([len(y) for y in cib]))
                 optim.zero_grad()
                 loss.backward()

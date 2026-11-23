@@ -18,6 +18,57 @@ ingestion:
   types_logement: [IDE, ADR, TABA, TABB, TABC, TABD, LOG]   # les 7 images d'une feuille de logement
   type_par_logement: ADR                    # une seule image de ce type par feuille : sert a compter les feuilles
 
+# 1 ter. gabarit de la feuille de logement : fabrique AUTOMATIQUEMENT depuis le PDF vierge de l'annee, verifie sur le lot
+#   python -m mesure_qualite.chaine gabarit --lot N
+gabarit:
+  formulaires:                              # PDF vierges deposes chaque annee (relatif a racine) ; {annee} = annee_collecte
+    METRO: "ressources/formulaires/FL_{annee}_METRO.pdf"
+    DOM: "ressources/formulaires/FL_{annee}_DOM.pdf"
+  formulaire_tableaux: METRO                # tableaux A-D identiques dans les deux formulaires
+  sortie: "ressources/gabarits"             # FL_<annee>_tableaux_<empreinte du PDF>.yaml et .png (gabarit sur le vierge)
+  images_par_type: 200                      # images du lot lues (en memoire) pour le controle
+  seuils:                                   # mesures sur LS12 (23/11/2026) : M/F 96-100 %, annee 97 %, M et F 0-1 %
+    score_recalage_min: 0.40
+    inscrits_min: 50
+    inscrits_avec_MF_min: 0.85
+    inscrits_avec_annee_min: 0.90
+    MF_les_deux_max: 0.05
+    vides_MF_max: 0.06
+    nom_prenom_accord_min: 0.97
+    decroissance_tolerance: 0.03
+  seuils_logement:                          # page logement : LS12 98 % / 94 % / 93 %, LS02 98 % / 73 % / 53 % (23/11/2026)
+    score_recalage_min: 0.40
+    pages_min: 50
+    une_seule_case_min: 0.90
+    q1_repondue_min: 0.50
+    annee_emmenagement_min: 0.30
+
+# 2c. lecture_fl : les feuilles de logement lues avec leur gabarit (cases a l'encre, sans gemma) ; controle_fl : contre le Fiqual
+#   python -m mesure_qualite.chaine lecture_fl --lot N ;  python -m mesure_qualite.chaine controle_fl --lot N
+decoupe_fl:                                 # FL : une decoupe par question, une par personne inscrite (avec l'en-tete)
+  sortie: "decoupes/LS{lot:02d}/FL"
+  qualite_jpeg: 85
+  ecritures_paralleles: 8
+
+lecture_fl:
+  regle: {seuil: 0.015, ecart: 3.0}         # case marquee > 1,5 % d'encre ; la plus encree si 3 fois la 2e ; sinon C9 (code le plus eleve)
+  part_feuilles_min: 0.99                   # feuilles avec leurs 5 images (TABA-D, LOG)
+  type_ligne: {METRO: "1", DOM: "2"}        # la ligne du logement dans le Fiqual
+  colonnes:                                 # question (ou ligne de grille) -> colonne de cette ligne ; LS12 (metro), LS02 (outre-mer)
+    METRO: {Q01: 17, Q02: 18, Q03: 20, Q05: 22, Q06: 23, Q07: 24, Q09: 26, Q10: 27, Q11: 28, Q12: 29, Q13: 30}
+    DOM: {Q01: 18, Q02: 19, Q03: 21, Q05: 23, Q06: 24, Q07: 25, Q09: 27, Q10: 28, Q11_L1: 29, Q11_L2: 30, Q11_L3: 31,
+          Q11_L4: 32, Q11_L5: 33, Q11_L6: 34, Q11_L7: 35, Q12: 36, Q13: 37, Q14: 38}
+  personnes:                                # lignes A-D du Fiqual : une par personne ; colonne -> champ lu
+    colonne_personne: 10
+    colonnes:
+      A: {NOM: 11, PRENOM: 12, SEXE: 13, ANNEE: 14, CONJOINT: 15, PARENT_1: 16, PARENT_2: 17, AUTRE_PARENT: 18}
+      B: {NOM: 11, PRENOM: 12, SEXE: 13, ANNEE: 14, MERE_OU_PERE: 15, AUTRE_PARENT: 17}
+      C: {NOM: 11, PRENOM: 12, SEXE: 13, ANNEE: 14, PARENT_1: 15, PARENT_2: 16, AUTRE_COMMUNE: 17}
+      D: {NOM: 11, PRENOM: 12, SEXE: 13, ANNEE: 14, CONJOINT: 15}
+  colonnes_chiffres:                        # cases d'ecriture (annee, pieces) : pour l'instant "ecrit ou non"
+    METRO: {Q02: 19, Q04: 21, Q08: 25}
+    DOM: {Q02: 20, Q04: 22, Q08: 26}
+
 # 1 bis. divergences (pour l'evaluation seulement)
 divergences:
   fichier_recu: ""                          # le fichier des divergences recu (tous les lots), relatif a racine
@@ -39,6 +90,7 @@ lecture:
   lecteurs:
     gemma4: {fournisseur: interne, modele: insee-gemma-4-26B-A4B-it}
   version: V1                               # consigne donnee au modele (lecture/consignes.py)
+  versions: {naissance: V2}                 # par question : departement en entier, 2 ou 3 chiffres (RG25 : 99,4 %)
   sujets:                                   # un sujet = un bloc du bulletin = un appel par bulletin (~35 min par lot)
     [identite, sexe, naissance, adresse_travail,
      arrivee, nationalite, etudes, residence_anterieure, naissance_parents, couple, etat_matrimonial, sante,

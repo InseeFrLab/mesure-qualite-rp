@@ -1,6 +1,12 @@
 """python -m mesure_qualite.chaine <etape|tout> --lot N [--essai] [--refaire] [--espace DOSSIER] [--limite N]
 
   ingestion    : zips recus -> images/LSNN (originaux intacts, controles)
+  gabarit      : gabarit de la feuille de logement, fabrique depuis le PDF vierge et verifie sur le lot
+  decoupe_fl   : feuilles de logement -> une decoupe par question et une par personne inscrite (gabarit)
+  lecture_fl   : les decoupes FL lues par le lecteur de la chaine (gemma 4), consignes FL (regle C9)
+  consignes_fl : consignes de saisie sur les lectures FL (nom, prenom, sexe par le prenom, C9, chiffres)
+  controle_fl  : consignes_fl comparees au Fiqual recu, champ par champ (logement et lignes A-D)
+  lecture_fl_encre, controle_fl_encre : les cases lues a l'encre, pour COMPARER a gemma
   divergences  : fichier des divergences recu -> references/divergences_LSNN/ (evaluation)
   decoupe      : images -> decoupes des blocs utiles (module decoupage)
   lecture      : decoupes -> lectures du lecteur choisi (gemma 4 aujourd'hui)
@@ -28,13 +34,17 @@ from .controle import Controle
 from .decoupe import Decoupe
 from .divergences import Divergences
 from .fiqual import Fiqual
+from .gabarit import Gabarit
+from .lecture_fl import ConsignesFL, ControleFL, DecoupeFL, LectureFL
+from .lecture_fl_encre import ControleFLEncre, LectureFLEncre
 from .ingestion import Ingestion
 from .jeu_ocr import JeuOcr
+from .jeu_ocr_fl import JeuOcrFL
 from .lecture import Lecture
 
-ETAPES = {"ingestion": Ingestion, "divergences": Divergences, "decoupe": Decoupe, "lecture": Lecture,
+ETAPES = {"ingestion": Ingestion, "gabarit": Gabarit, "decoupe_fl": DecoupeFL, "lecture_fl": LectureFL, "consignes_fl": ConsignesFL, "controle_fl": ControleFL, "lecture_fl_encre": LectureFLEncre, "controle_fl_encre": ControleFLEncre, "divergences": Divergences, "decoupe": Decoupe, "lecture": Lecture,
           "consignes": Consignes, "fiqual": Fiqual, "controle": Controle,
-          "jeu_ocr": JeuOcr}
+          "jeu_ocr": JeuOcr, "jeu_ocr_fl": JeuOcrFL}
 PRODUCTION = ["ingestion", "decoupe", "lecture", "consignes", "fiqual"]
 EVALUATION = ["divergences", "controle"]
 

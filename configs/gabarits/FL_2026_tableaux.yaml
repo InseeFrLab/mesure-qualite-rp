@@ -1,0 +1,859 @@
+description: 'Feuille de logement 2026 : tableaux A a D (personnes 1 a 16). Identiques en metropole (Imprime n1) et outre-mer (Imprime n2). Zones [x, y, largeur, hauteur] en fraction de l''image du type
+  (decoupe du scanner). Mesure sur le PDF vierge a 200 dpi.'
+dpi: 200
+marge_defaut: 0.004
+types:
+  TABA:
+    reference:
+      largeur: 2652
+      hauteur: 939
+    position_formulaire:
+      page: 2
+      x: 681
+      y: 212
+    champs:
+    - id: P01_NOM
+      personne: 1
+      zone: [0.046, 0.22258, 0.1546, 0.05112]
+      genre: texte
+    - id: P01_PRENOM
+      personne: 1
+      zone: [0.21229, 0.22258, 0.12481, 0.05112]
+      genre: texte
+    - id: P01_SEXE_M
+      personne: 1
+      zone: [0.3586, 0.23429, 0.00943, 0.02662]
+      genre: case
+    - id: P01_SEXE_F
+      personne: 1
+      zone: [0.38273, 0.23429, 0.00943, 0.02662]
+      genre: case
+    - id: P01_ANNEE_1
+      personne: 1
+      zone: [0.40309, 0.22258, 0.01471, 0.05005]
+      genre: chiffre
+    - id: P01_ANNEE_2
+      personne: 1
+      zone: [0.42232, 0.22258, 0.01508, 0.05005]
+      genre: chiffre
+    - id: P01_ANNEE_3
+      personne: 1
+      zone: [0.44155, 0.22258, 0.01508, 0.05005]
+      genre: chiffre
+    - id: P01_ANNEE_4
+      personne: 1
+      zone: [0.46116, 0.22258, 0.01471, 0.05005]
+      genre: chiffre
+    - id: P01_CONJOINT
+      personne: 1
+      zone: [0.57127, 0.23962, 0.0132, 0.04579]
+      genre: nombre
+    - id: P01_PARENT_1
+      personne: 1
+      zone: [0.70664, 0.23962, 0.01357, 0.04579]
+      genre: nombre
+    - id: P01_PARENT_2
+      personne: 1
+      zone: [0.77979, 0.23962, 0.0132, 0.04579]
+      genre: nombre
+    - id: P01_AUTRE_PARENT_PLUS_MOITIE
+      personne: 1
+      zone: [0.89065, 0.23429, 0.00943, 0.02662]
+      genre: case
+    - id: P01_AUTRE_PARENT_MOITIE
+      personne: 1
+      zone: [0.95287, 0.23429, 0.00943, 0.02662]
+      genre: case
+    - id: P01_ANNEE
+      personne: 1
+      zone: [0.40309, 0.22258, 0.07278, 0.05005]
+      genre: nombre
+    - id: P02_NOM
+      personne: 2
+      zone: [0.046, 0.31523, 0.1546, 0.05005]
+      genre: texte
+    - id: P02_PRENOM
+      personne: 2
+      zone: [0.21229, 0.31523, 0.12481, 0.05005]
+      genre: texte
+    - id: P02_SEXE_M
+      personne: 2
+      zone: [0.3586, 0.32694, 0.00943, 0.02662]
+      genre: case
+    - id: P02_SEXE_F
+      personne: 2
+      zone: [0.38273, 0.32694, 0.00943, 0.02662]
+      genre: case
+    - id: P02_ANNEE_1
+      personne: 2
+      zone: [0.40309, 0.31523, 0.01471, 0.05005]
+      genre: chiffre
+    - id: P02_ANNEE_2
+      personne: 2
+      zone: [0.42232, 0.31523, 0.01508, 0.05005]
+      genre: chiffre
+    - id: P02_ANNEE_3
+      personne: 2
+      zone: [0.44155, 0.31523, 0.01508, 0.05005]
+      genre: chiffre
+    - id: P02_ANNEE_4
+      personne: 2
+      zone: [0.46116, 0.31523, 0.01471, 0.05005]
+      genre: chiffre
+    - id: P02_CONJOINT
+      personne: 2
+      zone: [0.57127, 0.3312, 0.0132, 0.04686]
+      genre: nombre
+    - id: P02_PARENT_1
+      personne: 2
+      zone: [0.70664, 0.3312, 0.01357, 0.04686]
+      genre: nombre
+    - id: P02_PARENT_2
+      personne: 2
+      zone: [0.77979, 0.3312, 0.0132, 0.04686]
+      genre: nombre
+    - id: P02_AUTRE_PARENT_PLUS_MOITIE
+      personne: 2
+      zone: [0.89065, 0.32694, 0.00943, 0.02662]
+      genre: case
+    - id: P02_AUTRE_PARENT_MOITIE
+      personne: 2
+      zone: [0.95287, 0.32694, 0.00943, 0.02662]
+      genre: case
+    - id: P02_ANNEE
+      personne: 2
+      zone: [0.40309, 0.31523, 0.07278, 0.05005]
+      genre: nombre
+    - id: P03_NOM
+      personne: 3
+      zone: [0.046, 0.40682, 0.1546, 0.05112]
+      genre: texte
+    - id: P03_PRENOM
+      personne: 3
+      zone: [0.21229, 0.40682, 0.12481, 0.05112]
+      genre: texte
+    - id: P03_SEXE_M
+      personne: 3
+      zone: [0.3586, 0.4196, 0.00943, 0.02556]
+      genre: case
+    - id: P03_SEXE_F
+      personne: 3
+      zone: [0.38273, 0.4196, 0.00943, 0.02556]
+      genre: case
+    - id: P03_ANNEE_1
+      personne: 3
+      zone: [0.40309, 0.40682, 0.01471, 0.05112]
+      genre: chiffre
+    - id: P03_ANNEE_2
+      personne: 3
+      zone: [0.42232, 0.40682, 0.01508, 0.05112]
+      genre: chiffre
+    - id: P03_ANNEE_3
+      personne: 3
+      zone: [0.44155, 0.40682, 0.01508, 0.05112]
+      genre: chiffre
+    - id: P03_ANNEE_4
+      personne: 3
+      zone: [0.46116, 0.40682, 0.01471, 0.05112]
+      genre: chiffre
+    - id: P03_CONJOINT
+      personne: 3
+      zone: [0.57127, 0.42386, 0.0132, 0.04579]
+      genre: nombre
+    - id: P03_PARENT_1
+      personne: 3
+      zone: [0.70664, 0.42386, 0.01357, 0.04579]
+      genre: nombre
+    - id: P03_PARENT_2
+      personne: 3
+      zone: [0.77979, 0.42386, 0.0132, 0.04579]
+      genre: nombre
+    - id: P03_AUTRE_PARENT_PLUS_MOITIE
+      personne: 3
+      zone: [0.89065, 0.4196, 0.00943, 0.02556]
+      genre: case
+    - id: P03_AUTRE_PARENT_MOITIE
+      personne: 3
+      zone: [0.95287, 0.4196, 0.00943, 0.02556]
+      genre: case
+    - id: P03_ANNEE
+      personne: 3
+      zone: [0.40309, 0.40682, 0.07278, 0.05112]
+      genre: nombre
+    - id: P04_NOM
+      personne: 4
+      zone: [0.046, 0.49947, 0.1546, 0.05005]
+      genre: texte
+    - id: P04_PRENOM
+      personne: 4
+      zone: [0.21229, 0.49947, 0.12481, 0.05005]
+      genre: texte
+    - id: P04_SEXE_M
+      personne: 4
+      zone: [0.3586, 0.51118, 0.00943, 0.02662]
+      genre: case
+    - id: P04_SEXE_F
+      personne: 4
+      zone: [0.38273, 0.51118, 0.00943, 0.02662]
+      genre: case
+    - id: P04_ANNEE_1
+      personne: 4
+      zone: [0.40309, 0.49947, 0.01471, 0.05005]
+      genre: chiffre
+    - id: P04_ANNEE_2
+      personne: 4
+      zone: [0.42232, 0.49947, 0.01508, 0.05005]
+      genre: chiffre
+    - id: P04_ANNEE_3
+      personne: 4
+      zone: [0.44155, 0.49947, 0.01508, 0.05005]
+      genre: chiffre
+    - id: P04_ANNEE_4
+      personne: 4
+      zone: [0.46116, 0.49947, 0.01471, 0.05005]
+      genre: chiffre
+    - id: P04_CONJOINT
+      personne: 4
+      zone: [0.57127, 0.51651, 0.0132, 0.04579]
+      genre: nombre
+    - id: P04_PARENT_1
+      personne: 4
+      zone: [0.70664, 0.51651, 0.01357, 0.04579]
+      genre: nombre
+    - id: P04_PARENT_2
+      personne: 4
+      zone: [0.77979, 0.51651, 0.0132, 0.04579]
+      genre: nombre
+    - id: P04_AUTRE_PARENT_PLUS_MOITIE
+      personne: 4
+      zone: [0.89065, 0.51118, 0.00943, 0.02662]
+      genre: case
+    - id: P04_AUTRE_PARENT_MOITIE
+      personne: 4
+      zone: [0.95287, 0.51118, 0.00943, 0.02662]
+      genre: case
+    - id: P04_ANNEE
+      personne: 4
+      zone: [0.40309, 0.49947, 0.07278, 0.05005]
+      genre: nombre
+    - id: P05_NOM
+      personne: 5
+      zone: [0.046, 0.59212, 0.1546, 0.05005]
+      genre: texte
+    - id: P05_PRENOM
+      personne: 5
+      zone: [0.21229, 0.59212, 0.12481, 0.05005]
+      genre: texte
+    - id: P05_SEXE_M
+      personne: 5
+      zone: [0.3586, 0.60383, 0.00943, 0.02662]
+      genre: case
+    - id: P05_SEXE_F
+      personne: 5
+      zone: [0.38273, 0.60383, 0.00943, 0.02662]
+      genre: case
+    - id: P05_ANNEE_1
+      personne: 5
+      zone: [0.40309, 0.59212, 0.01471, 0.05005]
+      genre: chiffre
+    - id: P05_ANNEE_2
+      personne: 5
+      zone: [0.42232, 0.59212, 0.01508, 0.05005]
+      genre: chiffre
+    - id: P05_ANNEE_3
+      personne: 5
+      zone: [0.44155, 0.59212, 0.01508, 0.05005]
+      genre: chiffre
+    - id: P05_ANNEE_4
+      personne: 5
+      zone: [0.46116, 0.59212, 0.01471, 0.05005]
+      genre: chiffre
+    - id: P05_CONJOINT
+      personne: 5
+      zone: [0.57127, 0.60809, 0.0132, 0.04686]
+      genre: nombre
+    - id: P05_PARENT_1
+      personne: 5
+      zone: [0.70664, 0.60809, 0.01357, 0.04686]
+      genre: nombre
+    - id: P05_PARENT_2
+      personne: 5
+      zone: [0.77979, 0.60809, 0.0132, 0.04686]
+      genre: nombre
+    - id: P05_AUTRE_PARENT_PLUS_MOITIE
+      personne: 5
+      zone: [0.89065, 0.60383, 0.00943, 0.02662]
+      genre: case
+    - id: P05_AUTRE_PARENT_MOITIE
+      personne: 5
+      zone: [0.95287, 0.60383, 0.00943, 0.02662]
+      genre: case
+    - id: P05_ANNEE
+      personne: 5
+      zone: [0.40309, 0.59212, 0.07278, 0.05005]
+      genre: nombre
+    - id: P06_NOM
+      personne: 6
+      zone: [0.046, 0.68371, 0.1546, 0.05112]
+      genre: texte
+    - id: P06_PRENOM
+      personne: 6
+      zone: [0.21229, 0.68371, 0.12481, 0.05112]
+      genre: texte
+    - id: P06_SEXE_M
+      personne: 6
+      zone: [0.3586, 0.69649, 0.00943, 0.02556]
+      genre: case
+    - id: P06_SEXE_F
+      personne: 6
+      zone: [0.38273, 0.69649, 0.00943, 0.02556]
+      genre: case
+    - id: P06_ANNEE_1
+      personne: 6
+      zone: [0.40309, 0.68371, 0.01471, 0.05112]
+      genre: chiffre
+    - id: P06_ANNEE_2
+      personne: 6
+      zone: [0.42232, 0.68371, 0.01508, 0.05112]
+      genre: chiffre
+    - id: P06_ANNEE_3
+      personne: 6
+      zone: [0.44155, 0.68371, 0.01508, 0.05112]
+      genre: chiffre
+    - id: P06_ANNEE_4
+      personne: 6
+      zone: [0.46116, 0.68371, 0.01471, 0.05112]
+      genre: chiffre
+    - id: P06_CONJOINT
+      personne: 6
+      zone: [0.57127, 0.70075, 0.0132, 0.04579]
+      genre: nombre
+    - id: P06_PARENT_1
+      personne: 6
+      zone: [0.70664, 0.70075, 0.01357, 0.04579]
+      genre: nombre
+    - id: P06_PARENT_2
+      personne: 6
+      zone: [0.77979, 0.70075, 0.0132, 0.04579]
+      genre: nombre
+    - id: P06_AUTRE_PARENT_PLUS_MOITIE
+      personne: 6
+      zone: [0.89065, 0.69649, 0.00943, 0.02556]
+      genre: case
+    - id: P06_AUTRE_PARENT_MOITIE
+      personne: 6
+      zone: [0.95287, 0.69649, 0.00943, 0.02556]
+      genre: case
+    - id: P06_ANNEE
+      personne: 6
+      zone: [0.40309, 0.68371, 0.07278, 0.05112]
+      genre: nombre
+    - id: P07_NOM
+      personne: 7
+      zone: [0.046, 0.77636, 0.1546, 0.05005]
+      genre: texte
+    - id: P07_PRENOM
+      personne: 7
+      zone: [0.21229, 0.77636, 0.12481, 0.05005]
+      genre: texte
+    - id: P07_SEXE_M
+      personne: 7
+      zone: [0.3586, 0.78807, 0.00943, 0.02662]
+      genre: case
+    - id: P07_SEXE_F
+      personne: 7
+      zone: [0.38273, 0.78807, 0.00943, 0.02662]
+      genre: case
+    - id: P07_ANNEE_1
+      personne: 7
+      zone: [0.40309, 0.77636, 0.01471, 0.05005]
+      genre: chiffre
+    - id: P07_ANNEE_2
+      personne: 7
+      zone: [0.42232, 0.77636, 0.01508, 0.05005]
+      genre: chiffre
+    - id: P07_ANNEE_3
+      personne: 7
+      zone: [0.44155, 0.77636, 0.01508, 0.05005]
+      genre: chiffre
+    - id: P07_ANNEE_4
+      personne: 7
+      zone: [0.46116, 0.77636, 0.01471, 0.05005]
+      genre: chiffre
+    - id: P07_CONJOINT
+      personne: 7
+      zone: [0.57127, 0.79233, 0.0132, 0.04686]
+      genre: nombre
+    - id: P07_PARENT_1
+      personne: 7
+      zone: [0.70664, 0.79233, 0.01357, 0.04686]
+      genre: nombre
+    - id: P07_PARENT_2
+      personne: 7
+      zone: [0.77979, 0.79233, 0.0132, 0.04686]
+      genre: nombre
+    - id: P07_AUTRE_PARENT_PLUS_MOITIE
+      personne: 7
+      zone: [0.89065, 0.78807, 0.00943, 0.02662]
+      genre: case
+    - id: P07_AUTRE_PARENT_MOITIE
+      personne: 7
+      zone: [0.95211, 0.78807, 0.00943, 0.02662]
+      genre: case
+    - id: P07_ANNEE
+      personne: 7
+      zone: [0.40309, 0.77636, 0.07278, 0.05005]
+      genre: nombre
+    - id: P08_NOM
+      personne: 8
+      zone: [0.046, 0.86901, 0.1546, 0.05005]
+      genre: texte
+    - id: P08_PRENOM
+      personne: 8
+      zone: [0.21229, 0.86901, 0.12481, 0.05005]
+      genre: texte
+    - id: P08_SEXE_M
+      personne: 8
+      zone: [0.3586, 0.88072, 0.00943, 0.02662]
+      genre: case
+    - id: P08_SEXE_F
+      personne: 8
+      zone: [0.38273, 0.88072, 0.00943, 0.02662]
+      genre: case
+    - id: P08_ANNEE_1
+      personne: 8
+      zone: [0.40309, 0.86901, 0.01471, 0.05005]
+      genre: chiffre
+    - id: P08_ANNEE_2
+      personne: 8
+      zone: [0.42232, 0.86901, 0.01508, 0.05005]
+      genre: chiffre
+    - id: P08_ANNEE_3
+      personne: 8
+      zone: [0.44155, 0.86901, 0.01508, 0.05005]
+      genre: chiffre
+    - id: P08_ANNEE_4
+      personne: 8
+      zone: [0.46116, 0.86901, 0.01471, 0.05005]
+      genre: chiffre
+    - id: P08_CONJOINT
+      personne: 8
+      zone: [0.57127, 0.88498, 0.0132, 0.04579]
+      genre: nombre
+    - id: P08_PARENT_1
+      personne: 8
+      zone: [0.70664, 0.88498, 0.01357, 0.04579]
+      genre: nombre
+    - id: P08_PARENT_2
+      personne: 8
+      zone: [0.77979, 0.88498, 0.0132, 0.04579]
+      genre: nombre
+    - id: P08_AUTRE_PARENT_PLUS_MOITIE
+      personne: 8
+      zone: [0.89065, 0.88072, 0.00943, 0.02662]
+      genre: case
+    - id: P08_AUTRE_PARENT_MOITIE
+      personne: 8
+      zone: [0.95287, 0.88072, 0.00943, 0.02662]
+      genre: case
+    - id: P08_ANNEE
+      personne: 8
+      zone: [0.40309, 0.86901, 0.07278, 0.05005]
+      genre: nombre
+    - id: NB_PERSONNES_SUPPLEMENTAIRES_1
+      zone: [0.47662, 0.94888, 0.01357, 0.04579]
+      genre: chiffre
+    - id: NB_PERSONNES_SUPPLEMENTAIRES_2
+      zone: [0.49623, 0.94888, 0.0132, 0.04579]
+      genre: chiffre
+  TABB:
+    reference:
+      largeur: 2652
+      hauteur: 366
+    position_formulaire:
+      page: 2
+      x: 682
+      y: 1210
+    champs:
+    - id: P09_NOM
+      personne: 9
+      zone: [0.04563, 0.36339, 0.1546, 0.12842]
+      genre: texte
+    - id: P09_PRENOM
+      personne: 9
+      zone: [0.21192, 0.36339, 0.12481, 0.12842]
+      genre: texte
+    - id: P09_SEXE_M
+      personne: 9
+      zone: [0.35784, 0.39344, 0.00943, 0.06831]
+      genre: case
+    - id: P09_SEXE_F
+      personne: 9
+      zone: [0.38311, 0.39344, 0.00943, 0.06831]
+      genre: case
+    - id: P09_ANNEE_1
+      personne: 9
+      zone: [0.40271, 0.36339, 0.01471, 0.12842]
+      genre: chiffre
+    - id: P09_ANNEE_2
+      personne: 9
+      zone: [0.42195, 0.36339, 0.01508, 0.12842]
+      genre: chiffre
+    - id: P09_ANNEE_3
+      personne: 9
+      zone: [0.44118, 0.36339, 0.01508, 0.12842]
+      genre: chiffre
+    - id: P09_ANNEE_4
+      personne: 9
+      zone: [0.46078, 0.36339, 0.01471, 0.12842]
+      genre: chiffre
+    - id: P09_MERE_OU_PERE
+      personne: 9
+      zone: [0.69796, 0.40437, 0.0132, 0.11749]
+      genre: nombre
+    - id: P09_AUTRE_PARENT_PLUS_MOITIE
+      personne: 9
+      zone: [0.89027, 0.39344, 0.00943, 0.06831]
+      genre: case
+    - id: P09_AUTRE_PARENT_MOITIE
+      personne: 9
+      zone: [0.95249, 0.39344, 0.00943, 0.06831]
+      genre: case
+    - id: P09_ANNEE
+      personne: 9
+      zone: [0.40271, 0.36339, 0.07278, 0.12842]
+      genre: nombre
+    - id: P10_NOM
+      personne: 10
+      zone: [0.04563, 0.59836, 0.1546, 0.12842]
+      genre: texte
+    - id: P10_PRENOM
+      personne: 10
+      zone: [0.21192, 0.59836, 0.12481, 0.12842]
+      genre: texte
+    - id: P10_SEXE_M
+      personne: 10
+      zone: [0.35784, 0.62842, 0.00943, 0.06831]
+      genre: case
+    - id: P10_SEXE_F
+      personne: 10
+      zone: [0.38311, 0.62842, 0.00943, 0.06831]
+      genre: case
+    - id: P10_ANNEE_1
+      personne: 10
+      zone: [0.40271, 0.59836, 0.01471, 0.12842]
+      genre: chiffre
+    - id: P10_ANNEE_2
+      personne: 10
+      zone: [0.42195, 0.59836, 0.01508, 0.12842]
+      genre: chiffre
+    - id: P10_ANNEE_3
+      personne: 10
+      zone: [0.44118, 0.59836, 0.01508, 0.12842]
+      genre: chiffre
+    - id: P10_ANNEE_4
+      personne: 10
+      zone: [0.46078, 0.59836, 0.01471, 0.12842]
+      genre: chiffre
+    - id: P10_MERE_OU_PERE
+      personne: 10
+      zone: [0.69796, 0.64208, 0.0132, 0.11749]
+      genre: nombre
+    - id: P10_AUTRE_PARENT_PLUS_MOITIE
+      personne: 10
+      zone: [0.89027, 0.62842, 0.00943, 0.06831]
+      genre: case
+    - id: P10_AUTRE_PARENT_MOITIE
+      personne: 10
+      zone: [0.95249, 0.62842, 0.00943, 0.06831]
+      genre: case
+    - id: P10_ANNEE
+      personne: 10
+      zone: [0.40271, 0.59836, 0.07278, 0.12842]
+      genre: nombre
+    - id: P11_NOM
+      personne: 11
+      zone: [0.04563, 0.83607, 0.1546, 0.12842]
+      genre: texte
+    - id: P11_PRENOM
+      personne: 11
+      zone: [0.21192, 0.83607, 0.12481, 0.12842]
+      genre: texte
+    - id: P11_SEXE_M
+      personne: 11
+      zone: [0.35784, 0.86612, 0.00943, 0.06831]
+      genre: case
+    - id: P11_SEXE_F
+      personne: 11
+      zone: [0.38311, 0.86612, 0.00943, 0.06831]
+      genre: case
+    - id: P11_ANNEE_1
+      personne: 11
+      zone: [0.40271, 0.83607, 0.01471, 0.12842]
+      genre: chiffre
+    - id: P11_ANNEE_2
+      personne: 11
+      zone: [0.42195, 0.83607, 0.01508, 0.12842]
+      genre: chiffre
+    - id: P11_ANNEE_3
+      personne: 11
+      zone: [0.44118, 0.83607, 0.01508, 0.12842]
+      genre: chiffre
+    - id: P11_ANNEE_4
+      personne: 11
+      zone: [0.46078, 0.83607, 0.01471, 0.12842]
+      genre: chiffre
+    - id: P11_MERE_OU_PERE
+      personne: 11
+      zone: [0.69796, 0.87705, 0.0132, 0.12022]
+      genre: nombre
+    - id: P11_AUTRE_PARENT_PLUS_MOITIE
+      personne: 11
+      zone: [0.89027, 0.86612, 0.00943, 0.06831]
+      genre: case
+    - id: P11_AUTRE_PARENT_MOITIE
+      personne: 11
+      zone: [0.95249, 0.86612, 0.00943, 0.06831]
+      genre: case
+    - id: P11_ANNEE
+      personne: 11
+      zone: [0.40271, 0.83607, 0.07278, 0.12842]
+      genre: nombre
+  TABC:
+    reference:
+      largeur: 2652
+      hauteur: 291
+    position_formulaire:
+      page: 2
+      x: 682
+      y: 1645
+    champs:
+    - id: P12_NOM
+      personne: 12
+      zone: [0.04563, 0.50172, 0.1546, 0.16495]
+      genre: texte
+    - id: P12_PRENOM
+      personne: 12
+      zone: [0.21192, 0.50172, 0.12481, 0.16495]
+      genre: texte
+    - id: P12_SEXE_M
+      personne: 12
+      zone: [0.35784, 0.54296, 0.00943, 0.08247]
+      genre: case
+    - id: P12_SEXE_F
+      personne: 12
+      zone: [0.38311, 0.54296, 0.00943, 0.08247]
+      genre: case
+    - id: P12_ANNEE_1
+      personne: 12
+      zone: [0.40271, 0.50172, 0.01471, 0.16495]
+      genre: chiffre
+    - id: P12_ANNEE_2
+      personne: 12
+      zone: [0.42195, 0.50172, 0.01508, 0.16495]
+      genre: chiffre
+    - id: P12_ANNEE_3
+      personne: 12
+      zone: [0.44118, 0.50172, 0.01508, 0.16495]
+      genre: chiffre
+    - id: P12_ANNEE_4
+      personne: 12
+      zone: [0.46078, 0.50172, 0.01471, 0.16495]
+      genre: chiffre
+    - id: P12_PARENT_1
+      personne: 12
+      zone: [0.70626, 0.5567, 0.01357, 0.14777]
+      genre: nombre
+    - id: P12_PARENT_2
+      personne: 12
+      zone: [0.77941, 0.5567, 0.0132, 0.14777]
+      genre: nombre
+    - id: P12_AUTRE_COMMUNE_OUI
+      personne: 12
+      zone: [0.90045, 0.54296, 0.00943, 0.08247]
+      genre: case
+    - id: P12_AUTRE_COMMUNE_NON
+      personne: 12
+      zone: [0.95475, 0.54296, 0.00905, 0.08247]
+      genre: case
+    - id: P12_ANNEE
+      personne: 12
+      zone: [0.40271, 0.50172, 0.07278, 0.16495]
+      genre: nombre
+    - id: P13_NOM
+      personne: 13
+      zone: [0.04563, 0.80069, 0.1546, 0.16151]
+      genre: texte
+    - id: P13_PRENOM
+      personne: 13
+      zone: [0.21192, 0.80069, 0.12481, 0.16151]
+      genre: texte
+    - id: P13_SEXE_M
+      personne: 13
+      zone: [0.35784, 0.83849, 0.00943, 0.08591]
+      genre: case
+    - id: P13_SEXE_F
+      personne: 13
+      zone: [0.38311, 0.83849, 0.00943, 0.08591]
+      genre: case
+    - id: P13_ANNEE_1
+      personne: 13
+      zone: [0.40271, 0.80069, 0.01471, 0.16151]
+      genre: chiffre
+    - id: P13_ANNEE_2
+      personne: 13
+      zone: [0.42195, 0.80069, 0.01508, 0.16151]
+      genre: chiffre
+    - id: P13_ANNEE_3
+      personne: 13
+      zone: [0.44118, 0.80069, 0.01508, 0.16151]
+      genre: chiffre
+    - id: P13_ANNEE_4
+      personne: 13
+      zone: [0.46078, 0.80069, 0.01471, 0.16151]
+      genre: chiffre
+    - id: P13_PARENT_1
+      personne: 13
+      zone: [0.70626, 0.85567, 0.01357, 0.14433]
+      genre: nombre
+    - id: P13_PARENT_2
+      personne: 13
+      zone: [0.77941, 0.85567, 0.0132, 0.14433]
+      genre: nombre
+    - id: P13_AUTRE_COMMUNE_OUI
+      personne: 13
+      zone: [0.90045, 0.83849, 0.00943, 0.08591]
+      genre: case
+    - id: P13_AUTRE_COMMUNE_NON
+      personne: 13
+      zone: [0.95475, 0.83849, 0.00905, 0.08591]
+      genre: case
+    - id: P13_ANNEE
+      personne: 13
+      zone: [0.40271, 0.80069, 0.07278, 0.16151]
+      genre: nombre
+  TABD:
+    reference:
+      largeur: 1936
+      hauteur: 356
+    position_formulaire:
+      page: 2
+      x: 1388
+      y: 2003
+    champs:
+    - id: P14_NOM
+      personne: 14
+      zone: [0.06405, 0.33427, 0.19938, 0.13202]
+      genre: texte
+    - id: P14_PRENOM
+      personne: 14
+      zone: [0.27944, 0.33427, 0.19938, 0.13202]
+      genre: texte
+    - id: P14_SEXE_M
+      personne: 14
+      zone: [0.50775, 0.36517, 0.01291, 0.07022]
+      genre: case
+    - id: P14_SEXE_F
+      personne: 14
+      zone: [0.54236, 0.36517, 0.01291, 0.07022]
+      genre: case
+    - id: P14_ANNEE_1
+      personne: 14
+      zone: [0.56921, 0.33427, 0.02066, 0.13202]
+      genre: chiffre
+    - id: P14_ANNEE_2
+      personne: 14
+      zone: [0.59556, 0.33427, 0.02066, 0.13202]
+      genre: chiffre
+    - id: P14_ANNEE_3
+      personne: 14
+      zone: [0.62242, 0.33427, 0.02014, 0.13202]
+      genre: chiffre
+    - id: P14_ANNEE_4
+      personne: 14
+      zone: [0.64876, 0.33427, 0.02014, 0.13202]
+      genre: chiffre
+    - id: P14_CONJOINT
+      personne: 14
+      zone: [0.9561, 0.34551, 0.01808, 0.12079]
+      genre: nombre
+    - id: P14_ANNEE
+      personne: 14
+      zone: [0.56921, 0.33427, 0.09969, 0.13202]
+      genre: nombre
+    - id: P15_NOM
+      personne: 15
+      zone: [0.06405, 0.57865, 0.19938, 0.13202]
+      genre: texte
+    - id: P15_PRENOM
+      personne: 15
+      zone: [0.27944, 0.57865, 0.19938, 0.13202]
+      genre: texte
+    - id: P15_SEXE_M
+      personne: 15
+      zone: [0.50775, 0.60955, 0.01291, 0.07022]
+      genre: case
+    - id: P15_SEXE_F
+      personne: 15
+      zone: [0.54236, 0.60955, 0.01291, 0.07022]
+      genre: case
+    - id: P15_ANNEE_1
+      personne: 15
+      zone: [0.56921, 0.57865, 0.02066, 0.13202]
+      genre: chiffre
+    - id: P15_ANNEE_2
+      personne: 15
+      zone: [0.59556, 0.57865, 0.02066, 0.13202]
+      genre: chiffre
+    - id: P15_ANNEE_3
+      personne: 15
+      zone: [0.62242, 0.57865, 0.02014, 0.13202]
+      genre: chiffre
+    - id: P15_ANNEE_4
+      personne: 15
+      zone: [0.64876, 0.57865, 0.02014, 0.13202]
+      genre: chiffre
+    - id: P15_CONJOINT
+      personne: 15
+      zone: [0.9561, 0.58708, 0.01808, 0.1236]
+      genre: nombre
+    - id: P15_ANNEE
+      personne: 15
+      zone: [0.56921, 0.57865, 0.09969, 0.13202]
+      genre: nombre
+    - id: P16_NOM
+      personne: 16
+      zone: [0.06405, 0.82022, 0.19938, 0.13483]
+      genre: texte
+    - id: P16_PRENOM
+      personne: 16
+      zone: [0.27944, 0.82022, 0.19938, 0.13483]
+      genre: texte
+    - id: P16_SEXE_M
+      personne: 16
+      zone: [0.50775, 0.85393, 0.01291, 0.06742]
+      genre: case
+    - id: P16_SEXE_F
+      personne: 16
+      zone: [0.54236, 0.85393, 0.01291, 0.06742]
+      genre: case
+    - id: P16_ANNEE_1
+      personne: 16
+      zone: [0.56921, 0.82022, 0.02066, 0.13483]
+      genre: chiffre
+    - id: P16_ANNEE_2
+      personne: 16
+      zone: [0.59556, 0.82022, 0.02066, 0.13483]
+      genre: chiffre
+    - id: P16_ANNEE_3
+      personne: 16
+      zone: [0.62242, 0.82022, 0.02014, 0.13483]
+      genre: chiffre
+    - id: P16_ANNEE_4
+      personne: 16
+      zone: [0.64876, 0.82022, 0.02014, 0.13483]
+      genre: chiffre
+    - id: P16_ANNEE
+      personne: 16
+      zone: [0.56921, 0.82022, 0.09969, 0.13483]
+      genre: nombre
