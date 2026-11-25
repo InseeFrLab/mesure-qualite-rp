@@ -124,6 +124,11 @@ consignes:
     communes: communes2026_geo2025.txt      # collecte 2026
     pays: pays.txt
     groupes: {naissance: [COMMUNE, DEPARTEMENT, PAYS]}
+  arrondissements:                          # Paris, Lyon, Marseille (consignes de saisie) : commune -> son departement
+    naissance.COMMUNE: naissance.DEPARTEMENT
+    CETU: DETU
+    CRAN: DRAN
+    adresse_travail.COMMUNE: adresse_travail.DEPARTEMENT
   sexe_par_prenom:                          # case du sexe vide -> sexe deduit du prenom (LS12 : 51 justes / 53)
     liste: ressources/listes/prenoms-2024-nat_csv.zip
     seuil: 0.95

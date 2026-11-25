@@ -134,10 +134,11 @@ def main(argv=None):
     tous_v = mv[mv.champ == "TOUS"].iloc[0] if len(mv) and (mv.champ == "TOUS").any() else None
     fiche = f"""# {a.registre} : {nom}, epoque {epoque}
 
-Lecteur de lignes manuscrites des bulletins individuels (BI) : nom, prenom, jour, mois, annee, departement et commune
-de naissance. Entree : l'image d'une ligne de champ (decoupe du gabarit) ; sortie : le texte lu, normalise.
+Lecteur de lignes manuscrites : bulletins individuels (BI : nom, prenom, jour, mois, annee, departement et commune
+de naissance){' et feuilles de logement (FL : nom, prenom)' if 'bi_fl' in str(reglages.get('jeu', '')) else ''}. Entree : l'image d'une ligne de champ (decoupe du gabarit) ; sortie : le texte lu, normalise.
 
 ## Donnees
+- jeu : {reglages.get('jeu', 'jeux/ocr/lignes.csv')} ; modele de depart : {reglages.get('depuis') or 'aucun (entraine de zero)'}
 - entrainement : jeu OCR, lots LS1 a LS10 : {reglages.get('lignes_entrainement')} lignes, {reglages.get('bulletins_entrainement')} bulletins (part {reglages.get('part')})
 - validation (choix de l'epoque) : LS11 ; test : LS12, mesure une seule fois a la fin de l'entrainement
 - verite : Fiqual recu le plus recent, valeur arbitree en cas de divergence, divergences non arbitrees exclues
@@ -163,7 +164,7 @@ textes = m.predict(pd.DataFrame({{"image": [octets_png_1, octets_png_2]}}))
 ```
 
 ## Limites
-- appris et mesure sur les BI 2026 de ce jeu ; autres formulaires ou annees non mesures
+- appris et mesure sur les formulaires 2026 de ce jeu ; autres formulaires ou annees non mesures
 - lit le texte normalise : ni accents ni minuscules
 - une ligne = un champ : les cases a cocher ne sont pas concernees
 

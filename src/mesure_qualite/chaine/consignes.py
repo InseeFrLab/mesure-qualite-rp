@@ -161,6 +161,72 @@ def appliquer_vider_si(t: pd.DataFrame, vider_si: dict) -> tuple[pd.DataFrame, i
     return t, blancs
 
 
+# ---- communes a arrondissements (consignes de saisie : Paris, Lyon, Marseille) ----
+VILLES_ARR = {"PARIS": ("75", 20), "MARSEILLE": ("13", 16), "LYON": ("69", 9)}
+ROMAINS = {"I": 1, "V": 5, "X": 10}
+
+
+def romain(s: str) -> int | None:
+    if not s or any(c not in ROMAINS for c in s):
+        return None
+    n, prec = 0, 0
+    for c in reversed(s):
+        v = ROMAINS[c]
+        n, prec = (n - v, prec) if v < prec else (n + v, v)
+    return n
+
+
+def forme_arrondissement(ville: str, n: int) -> str:
+    return f"{ville} {n}{'ER' if n == 1 else 'E'} ARRONDISSEMENT"
+
+
+def commune_arrondissement(valeur) -> tuple[str, str, bool] | None:
+    """-> (commune au format du dictionnaire, departement, ecrit en code postal) pour une commune a arrondissement
+    reconnue, sinon None (C11, C13 exemple 1f)."""
+    v = norm(valeur).replace("-", " ").replace(".", " ")
+    v = re.sub(r"\s+", " ", v).strip()
+    m = re.fullmatch(r"(75|13|69)(\d{3})", v)                       # un code postal seul
+    if m:
+        dep, num = m.group(1), int(m.group(2))
+        ville = {"75": "PARIS", "13": "MARSEILLE", "69": "LYON"}[dep]
+        n = 16 if (dep == "75" and num == 116) else num
+        return (forme_arrondissement(ville, n), dep, True) if 1 <= n <= VILLES_ARR[ville][1] else None
+    m = re.fullmatch(r"(PARIS|MARSEILLE|LYON) (\d{1,2}|[IVX]+) ?(ER|ERE|E|EME|IEME|EM)?( ARR\w*)?", v)
+    if not m:
+        return None
+    ville, num = m.group(1), m.group(2)
+    n = int(num) if num.isdigit() else romain(num)
+    if not n or not 1 <= n <= VILLES_ARR[ville][1]:
+        return None
+    return forme_arrondissement(ville, n), VILLES_ARR[ville][0], False
+
+
+def appliquer_arrondissements(t: pd.DataFrame, champs: dict) -> tuple[pd.DataFrame, int]:
+    """champs : commune (ou sujet.commune) -> son departement. Reecrit la commune au format du dictionnaire.
+    C11 : seul un code postal ecrit dans la zone commune remplit le departement, et seulement s'il est vide
+    (le departement reste sinon celui ecrit par la personne, meme faux : exemple 1e)."""
+    if not champs:
+        return t, 0
+    t = t.copy()
+    pos = {}
+    for i, (k, s, c) in enumerate(zip(t.cle, t.sujet, t.champ)):
+        pos[(k, c)] = pos[(k, f"{s}.{c}")] = i
+    lu, n = list(t.lu), 0
+    for i, (k, s, c) in enumerate(zip(t.cle, t.sujet, t.champ)):
+        dep_champ = champs.get(f"{s}.{c}") or champs.get(c)
+        if not dep_champ:
+            continue
+        r = commune_arrondissement(lu[i])
+        if r is None or r[0] == norm(lu[i]):
+            continue
+        lu[i], n = r[0], n + 1
+        j = pos.get((k, dep_champ))
+        if r[2] and j is not None and norm(lu[j]) in ABSTENTIONS:
+            lu[j] = r[1]
+    t["lu"] = lu
+    return t, n
+
+
 def parts_masculines(octets: bytes) -> dict[str, float]:
     """Fichier des prenoms de l'Insee (zip) -> {PRENOM: part des naissances de garcons (sexe 1)}."""
     z = zipfile.ZipFile(io.BytesIO(octets))
@@ -398,9 +464,12 @@ class Consignes(Etape):
         t, blancs = appliquer_filtres(t, self.reglages().get("filtres") or {})
         t, vides = appliquer_vider_si(t, self.reglages().get("vider_si") or {})
         blancs += vides
+        t, n_arr = appliquer_arrondissements(t, self.reglages().get("arrondissements") or {})
+        print(f"[consignes] {n_arr} communes a arrondissement mises au format du dictionnaire")
         t["lu_consigne"] = t["lu"].fillna("")
         t["dans_liste"], t["corrige"] = "", False
-        comptes = {"lignes": len(t), "bulletins": int(t.cle.nunique()), "mis_a_blanc_par_filtre": blancs}
+        comptes = {"lignes": len(t), "bulletins": int(t.cle.nunique()), "mis_a_blanc_par_filtre": blancs,
+                   "arrondissements": n_arr}
         print(f"[consignes] regles par type appliquees | {blancs} valeurs mises a blanc par les filtres")
         lx = self.reglages().get("lieux")
         if lx:                                      # C11, CP17 : chaque information de lieu dans son champ
