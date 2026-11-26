@@ -10,6 +10,7 @@ from collections import Counter
 
 from .etape import Etape
 from .selection import lire_selection
+from ..lecture.verite import cle_image
 
 
 def suffixe(nom: str) -> str:
@@ -44,8 +45,9 @@ class Ingestion(Etape):
         extraire = {x.upper() for x in (self.reglages().get("extraire") or [])}   # vide : tous les types
         sel = lire_selection(self)                                            # demo : seulement les BI tires
         choisis = set(sel["BI"]) if sel else None
+        fl_choisies = set(sel.get("FL", [])) if sel else set()     # demo : les 7 pages des FL tirees aussi
         if choisis is not None:
-            print(f"[ingestion] demo : seulement les {len(choisis)} BI tires au sort")
+            print(f"[ingestion] demo : seulement les {len(choisis)} BI et les {len(fl_choisies)} FL tires au sort")
         ecrites, sautees, types, ignorees = 0, 0, Counter(), 0
         for z_chemin in zips:
             n = 0
@@ -55,10 +57,10 @@ class Ingestion(Etape):
                         continue
                     fichier = info.filename.rsplit("/", 1)[-1]
                     types[suffixe(fichier)] += 1
-                    if extraire and suffixe(fichier) not in extraire:
+                    if extraire and suffixe(fichier) not in extraire and cle_image(info.filename) not in fl_choisies:
                         ignorees += 1
                         continue
-                    if choisis is not None and fichier not in choisis:
+                    if choisis is not None and fichier not in choisis and cle_image(info.filename) not in fl_choisies:
                         ignorees += 1
                         continue
                     if fichier in deja:
