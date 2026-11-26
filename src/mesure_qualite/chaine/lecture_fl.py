@@ -22,6 +22,7 @@ import yaml
 from .etape import Etape
 from .gabarit import Gabarit
 from .ingestion import Ingestion, suffixe
+from .selection import lire_selection
 
 SEP = "#"                      # cle d'une personne : <cle de la feuille>#P03
 
@@ -87,7 +88,9 @@ class DecoupeFL(Etape):
         types = set(gt["types"]) | {"LOG"}
         toutes = self.feuilles(types)
         completes = sorted(k for k, v in toutes.items() if types <= set(v))
-        cles = completes[: self.limite] if self.limite else completes
+        sel = lire_selection(self)                                            # demo : seulement les FL tirees
+        choix = [k for k in completes if k in set(sel["FL"])] if sel else completes
+        cles = choix[: self.limite] if self.limite else choix
         deja = pd.read_csv(io.BytesIO(self.fs.cat(self.index)), dtype=str) if self.fs.exists(self.index) else pd.DataFrame(
             columns=["cle", "element", "tableau", "decoupe", "formulaire"])
         el = deja.groupby("cle").element.apply(set) if len(deja) else pd.Series(dtype=object)

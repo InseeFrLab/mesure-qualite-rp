@@ -9,6 +9,7 @@ import zipfile
 from collections import Counter
 
 from .etape import Etape
+from .selection import lire_selection
 
 
 def suffixe(nom: str) -> str:
@@ -41,6 +42,10 @@ class Ingestion(Etape):
         deja = {x.rsplit("/", 1)[-1] for x in self.fs.find(cible)} if self.fs.exists(cible) else set()
         print(f"[ingestion] LS{self.lot:02d} : {len(zips)} zips, {len(deja)} images deja dans {cible}")
         extraire = {x.upper() for x in (self.reglages().get("extraire") or [])}   # vide : tous les types
+        sel = lire_selection(self)                                            # demo : seulement les BI tires
+        choisis = set(sel["BI"]) if sel else None
+        if choisis is not None:
+            print(f"[ingestion] demo : seulement les {len(choisis)} BI tires au sort")
         ecrites, sautees, types, ignorees = 0, 0, Counter(), 0
         for z_chemin in zips:
             n = 0
@@ -51,6 +56,9 @@ class Ingestion(Etape):
                     fichier = info.filename.rsplit("/", 1)[-1]
                     types[suffixe(fichier)] += 1
                     if extraire and suffixe(fichier) not in extraire:
+                        ignorees += 1
+                        continue
+                    if choisis is not None and fichier not in choisis:
                         ignorees += 1
                         continue
                     if fichier in deja:
