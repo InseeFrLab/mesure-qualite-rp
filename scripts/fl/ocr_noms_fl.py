@@ -55,6 +55,7 @@ def main(argv=None):
     p.add_argument("--nom", default="zero-h64-p100", help="le modele : resultats/ocr_maison/<nom>/meilleur.pt")
     p.add_argument("--marge", type=int, default=4, help="px autour de la case (negatif : a l'interieur)")
     p.add_argument("--threads", type=int, default=8)
+    p.add_argument("--caler", action="store_true", help="cases calees sur les traits du tableau (la marge est ignoree)")
     a = p.parse_args(argv)
     torch.set_num_threads(a.threads)
     fs, cfg = connexion(), configuration()
@@ -77,7 +78,7 @@ def main(argv=None):
 
     modele, hauteur, epoque = charger_modele(fs, racine, a.nom)
     toutes = dec.feuilles(set(gt["types"]))
-    images, cles, ouverts = [], [], {}
+    images, cles, ouverts, cales = [], [], {}, Counter()
     for k in sorted(voulues):
         recales = {}
         for t in gt["types"]:
@@ -97,12 +98,19 @@ def main(argv=None):
                     continue
                 im = recales[t]
                 W, H = gt["types"][t]["reference"]["largeur"], gt["types"][t]["reference"]["hauteur"]
-                x0, y0 = max(0, int(x * W) - a.marge), max(0, int(y * H) - a.marge)
-                x1, y1 = min(im.shape[1], int((x + w) * W) + a.marge), min(im.shape[0], int((y + h) * H) + a.marge)
+                if a.caler:
+                    from mesure_qualite.chaine.jeu_ocr_fl import caler_sur_traits
+                    x0, y0, x1, y1, nb = caler_sur_traits(im, int(x * W), int(y * H), int((x + w) * W), int((y + h) * H))
+                    cales[nb] += 1
+                else:
+                    x0, y0 = max(0, int(x * W) - a.marge), max(0, int(y * H) - a.marge)
+                    x1, y1 = min(im.shape[1], int((x + w) * W) + a.marge), min(im.shape[0], int((y + h) * H) + a.marge)
                 b = io.BytesIO()
                 Image.fromarray(im[y0:y1, x0:x1]).save(b, format="PNG")
                 images.append(ec.image(b.getvalue(), hauteur))
                 cles.append((f"{k}{SEP}P{pers:02d}", champ))
+    if a.caler:
+        print(f"[ocr_fl] cases calees : bords trouves sur un trait (0 a 4) -> {dict(sorted(cales.items()))}")
     lus = ec.lire_tout(modele, images)
     ocr = {kc: v for kc, v in zip(cles, lus)}
     liste = (cfg.get("consignes", {}).get("listes") or {}).get("PRENOM")
@@ -111,7 +119,12 @@ def main(argv=None):
         ix = index_suppressions(mots)
         ocr = {kc: (corriger(v, mots, ix) if kc[1] == "PRENOM" else v) for kc, v in ocr.items()}
 
-    cs = pd.read_csv(io.BytesIO(fs.cat(dec.autre(ConsignesFL).fichier)), dtype=str).fillna("")
+    f_cs = dec.autre(ConsignesFL).fichier
+    sans_gemma = not fs.exists(f_cs)
+    if sans_gemma:
+        print(f"[ocr_fl] LS{a.lot:02d} : pas de lecture gemma de la FL, on mesure notre OCR seul contre le Fiqual")
+    cs = (pd.DataFrame(columns=["cle", "sujet", "champ", "lu"]) if sans_gemma
+          else pd.read_csv(io.BytesIO(fs.cat(f_cs)), dtype=str).fillna(""))
     gemma = {(k, c): v for k, s, c, v in zip(cs.cle, cs.sujet, cs.champ, cs.lu)
              if c in ("NOM", "PRENOM") and s.startswith(("fl_TAB", "fl_identite"))}
     lignes = [x.split("|") for x in stockage.lire_octets(Controle(a.lot, fs=fs, cfg=cfg).fiqual_recu()).decode("utf-8", "replace").splitlines()]
@@ -145,6 +158,8 @@ def main(argv=None):
         pc = lambda x, y: f"{100 * x / max(1, y):5.1f} %"                         # noqa: E731
         print(f"\n== {champ} ({n} personnes, Fiqual rempli)")
         print(f"   notre OCR seul                          {pc(r['ocr juste'], n)}")
+        if sans_gemma:
+            continue
         print(f"   gemma seul (valeur retenue)             {pc(r['gemma juste'], n)}")
         print(f"   OCR et gemma lisent la meme chose       {pc(acc, n)}  -> et alors justes : {pc(r['accord et juste'], acc)}")
         print(f"   ils different ({n - acc}) : OCR juste {r['desaccord, ocr juste']}, gemma juste {r['desaccord, gemma juste']}, "

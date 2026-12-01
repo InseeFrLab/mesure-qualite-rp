@@ -34,8 +34,17 @@ sys.path.insert(0, str(ICI))
 from reference import mesurer, normaliser  # noqa: E402
 
 
+def a_des_jetons(dossier) -> bool:
+    """JETONS DE CHAMP : le modele (recette 2) attend <NOM>, <CNAI>... en tete du decodeur."""
+    for n in ("tokenizer.json", "added_tokens.json", "special_tokens_map.json", "tokenizer_config.json"):
+        p = Path(dossier) / n
+        if p.exists() and "<CNAI>" in p.read_text(encoding="utf-8", errors="ignore"):
+            return True
+    return False
+
+
 class LecteurTrocr(mlflow.pyfunc.PythonModel):
-    """Des images de lignes (octets PNG) -> le texte lu, normalise."""
+    """Des images de lignes (octets PNG) -> le texte lu, normalise. Recette 2 : avec la colonne "champ"."""
 
     def load_context(self, context):
         import torch
@@ -65,20 +74,33 @@ class LecteurTrocr(mlflow.pyfunc.PythonModel):
         self.dev = "cuda" if torch.cuda.is_available() else "cpu"
         self.proc = TrOCRProcessor.from_pretrained(d)
         self.modele = VisionEncoderDecoderModel.from_pretrained(d).to(self.dev).eval()
+        self.jetons = a_des_jetons(d)
 
     def predict(self, context, model_input, params=None):
         import torch
         from PIL import Image
         from reference import normaliser as norm
 
-        lus = []
         imgs = list(model_input["image"])
-        for i in range(0, len(imgs), 16):
-            ims = [Image.open(io.BytesIO(bytes(o))).convert("RGB") for o in imgs[i:i + 16]]
-            with torch.no_grad():
-                px = self.proc(images=ims, return_tensors="pt").pixel_values.to(self.dev)
-                ids = self.modele.generate(px, max_new_tokens=40, num_beams=1)
-            lus += [norm(x) for x in self.proc.batch_decode(ids, skip_special_tokens=True)]
+        beams = int((params or {}).get("beams", 4 if self.jetons else 1))
+        if self.jetons and "champ" not in model_input:
+            raise ValueError("ce modele (recette 2) a besoin d'une colonne 'champ' : NOM, PRENOM, JNAI, MNAI, ANAI, DPNAI, CNAI")
+        champs = list(model_input["champ"]) if self.jetons else [None] * len(imgs)
+        tok, lus = self.proc.tokenizer, [""] * len(imgs)
+        for ch in sorted(set(champs), key=str):
+            idx = [i for i, c in enumerate(champs) if c == ch]
+            for k in range(0, len(idx), 16):
+                part = idx[k:k + 16]
+                ims = [Image.open(io.BytesIO(bytes(imgs[i]))).convert("RGB") for i in part]
+                extra = {}
+                if self.jetons:
+                    debut = [self.modele.config.decoder_start_token_id, tok.bos_token_id, tok.convert_tokens_to_ids(f"<{ch}>")]
+                    extra["decoder_input_ids"] = torch.tensor([debut] * len(part), device=self.dev)
+                with torch.no_grad():
+                    px = self.proc(images=ims, return_tensors="pt").pixel_values.to(self.dev)
+                    ids = self.modele.generate(px, max_new_tokens=42, num_beams=beams, **extra)
+                for i, x in zip(part, self.proc.batch_decode(ids, skip_special_tokens=True)):
+                    lus[i] = norm(x)
         return pd.Series(lus, name="texte")
 
 
@@ -139,7 +161,9 @@ def main(argv=None):
                     h.update(bloc)
         sha = h.hexdigest()
         taille = sum(f.stat().st_size for f in poids) / 1e9
-        print(f"[registre] {a.nom} : epoque {epoque} (meilleure sur LS11), poids {taille:.1f} Go, sha256 {sha[:12]}...")
+        jetons = a_des_jetons(d)
+        recette = "2 (jeton de champ, augmentation, lissage 0,1, tirage pondere, exemples difficiles, beam 4)" if jetons else "1"
+        print(f"[registre] {a.nom} : epoque {epoque} (meilleure sur LS11), poids {taille:.1f} Go, sha256 {sha[:12]}..., recette {recette}")
 
         client = mlflow.MlflowClient()
         if a.artefacts_s3:
@@ -175,7 +199,8 @@ Entree : l'image d'une ligne de champ ; sortie : le texte lu, normalise (majuscu
 
 ## Donnees et reglages
 - depart : agomberto/trocr-large-handwritten-fr (Nexus) ; ajustement complet (encodeur et decodeur), bf16, H100
-- jeu : jeux/ocr/lignes_bi_fl.csv ; entrainement LS1-LS10, choix de l'epoque sur LS11 (CER), test LS12 une seule fois
+- recette : {recette}
+- jeu : jeux/ocr/lignes_bi_fl.csv ; entrainement LS1-LS10, choix de l'epoque sur LS11 ({'taux de champs justes' if jetons else 'CER'}), test LS12 une seule fois
 - verite : Fiqual recu (A), valeur arbitree (B) ; divergences non arbitrees (C) exclues
 - epoque retenue : {epoque} ; validation LS11 : {meil.val_taux_pct if meil is not None else '?'} % justes, CER {meil.val_cer_pct if meil is not None else '?'} %
 
@@ -193,8 +218,9 @@ FL seule :
 ```python
 import mlflow, pandas as pd
 m = mlflow.pyfunc.load_model("models:/{a.registre}@{a.alias or 'candidat'}")
-textes = m.predict(pd.DataFrame({{"image": [octets_png_1, octets_png_2]}}))
+textes = m.predict(pd.DataFrame({{"image": [octets_png_1, octets_png_2]{', "champ": ["NOM", "CNAI"]' if jetons else ''}}}))
 ```
+{'Recette 2 : la colonne "champ" est obligatoire (NOM, PRENOM, JNAI, MNAI, ANAI, DPNAI, CNAI) ; beam search 4 par defaut, params={"beams": 1} pour aller plus vite.' if jetons else ''}
 Un GPU est conseille (558 millions de poids) ; sur processeur, la lecture est lente.
 
 ## Limites
@@ -216,14 +242,15 @@ Appris sur des donnees reelles : le modele reste sur LS3 (MLflow et bucket de LS
 
         b = io.BytesIO()
         Image.new("L", (120, 40), 255).save(b, "PNG")
-        sig = infer_signature(pd.DataFrame({"image": [b.getvalue()]}), pd.Series(["TEXTE"], name="texte"))
+        exemple = pd.DataFrame({"image": [b.getvalue()], "champ": ["NOM"]}) if jetons else pd.DataFrame({"image": [b.getvalue()]})
+        sig = infer_signature(exemple, pd.Series(["TEXTE"], name="texte"), params={"beams": 4 if jetons else 1})
         import torch
         import transformers
 
         with mlflow.start_run(run_name=f"ocr-modele-{a.nom}-ep{epoque}") as run:
             mlflow.set_tags({"etude": "ocr-trocr", "chaine_etape": "ocr_registre", "campagne": "LS12", "plateforme": "LS3",
                              "donnees": "reelles, restent sur LS3", "git_commit": git, "modele": "trocr-large-fr",
-                             "entrainement": a.nom, "poids_sha256": sha})
+                             "entrainement": a.nom, "poids_sha256": sha, "recette": "2" if jetons else "1"})
             mes = {"epoque_retenue": epoque}
             for doc, m in mt.items():
                 for x in m.itertuples():
@@ -258,6 +285,7 @@ Appris sur des donnees reelles : le modele reste sur LS3 (MLflow et bucket de LS
     if version is None:
         version = max(int(v.version) for v in client.search_model_versions(f"run_id='{run_id}'"))
     version = str(version)
+    a_des_jetons_reg = jetons
     for k, v in {"poids_sha256": sha, "entrainement": a.nom, "epoque": str(epoque), "git_commit": git,
                  "donnees": "reelles, restent sur LS3"}.items():
         client.set_model_version_tag(a.registre, version, k, v)
@@ -277,7 +305,8 @@ Appris sur des donnees reelles : le modele reste sur LS3 (MLflow et bucket de LS
         t = t[t.partie == "validation"].groupby("champ").head(max(1, a.verifier // 7)).reset_index(drop=True)
         imgs = [fs.cat(u.replace("s3://", "")) for u in t.image_s3]
         m = mlflow.pyfunc.load_model(f"models:/{a.registre}/{version}")
-        lus = list(m.predict(pd.DataFrame({"image": imgs})))
+        entree = pd.DataFrame({"image": imgs, "champ": list(t.champ)}) if a_des_jetons_reg else pd.DataFrame({"image": imgs})
+        lus = list(m.predict(entree))
         r = mesurer(pd.DataFrame({"champ": t.champ, "attendu": [normaliser(x) for x in t.texte],
                                   "lu": [normaliser(x) for x in lus]}))
         tous = r[r.champ == "TOUS"].iloc[0]

@@ -28,6 +28,49 @@ from .ingestion import Ingestion
 TYPE_IMAGE = {"A": "TABA", "B": "TABB", "C": "TABC", "D": "TABD"}
 
 
+def caler_sur_traits(im, x0: int, y0: int, x1: int, y1: int, fenetre: int = 14, seuil_noir: int = 170,
+                     part: float = 0.75, retrait: int = 2) -> tuple[int, int, int, int, int]:
+    """La case (x0, y0, x1, y1, zone du gabarit sans marge) recalee sur les traits imprimes du tableau autour d'elle.
+
+    On cherche, a moins de `fenetre` px de chaque bord prevu, une ligne (ou colonne) de pixels sombres sur au moins
+    `part` de la longueur de la case ELARGIE de `fenetre` de chaque cote : c'est un trait du tableau, qui deborde de
+    la case ; un trait d'ecriture, lui, reste dans la case et ne remplit jamais une ligne entiere.
+    On decoupe alors juste a l'interieur (`retrait` px), et on garde le bord prevu la ou aucun trait n'est trouve.
+    -> (x0, y0, x1, y1, nombre de bords cales sur un trait, de 0 a 4). Garde-fou : si la case trouvee est moins
+    de deux fois plus petite que prevu, on garde la case prevue (0 bord cale)."""
+    import numpy as np
+
+    H, W = im.shape[:2]
+    X0, Y0, X1, Y1 = max(0, x0 - fenetre), max(0, y0 - fenetre), min(W, x1 + fenetre), min(H, y1 + fenetre)
+    noir = np.asarray(im[Y0:Y1, X0:X1]) < seuil_noir
+    cx0, cx1, cy0, cy1 = x0 - X0, x1 - X0, y0 - Y0, y1 - Y0
+    if cx1 - cx0 < 8 or cy1 - cy0 < 8:
+        return x0, y0, x1, y1, 0
+    est_ligne = noir.mean(1) >= part                                # un trait horizontal qui traverse toute la fenetre
+    est_colonne = noir.mean(0) >= part                              # un trait vertical qui traverse toute la fenetre
+
+    def trait(profil, prevu, cote):
+        idx = np.flatnonzero(profil[max(0, prevu - fenetre):prevu + fenetre + 1]) + max(0, prevu - fenetre)
+        if not len(idx):
+            return None
+        if cote == "debut":                                         # bord haut / gauche : le trait le plus proche, son cote interieur
+            proche = idx[np.argmin(abs(idx - prevu))]
+            bloc = idx[(idx >= proche) & (idx <= proche + 6)]
+            return int(bloc.max()) + 1 + retrait
+        proche = idx[np.argmin(abs(idx - prevu))]
+        bloc = idx[(idx <= proche) & (idx >= proche - 6)]
+        return int(bloc.min()) - retrait
+
+    h, b = trait(est_ligne, cy0, "debut"), trait(est_ligne, cy1, "fin")
+    g, d = trait(est_colonne, cx0, "debut"), trait(est_colonne, cx1, "fin")
+    n = sum(v is not None for v in (h, b, g, d))
+    ny0, ny1 = (cy0 if h is None else h), (cy1 if b is None else b)
+    nx0, nx1 = (cx0 if g is None else g), (cx1 if d is None else d)
+    if ny1 - ny0 < (cy1 - cy0) / 2 or nx1 - nx0 < (cx1 - cx0) / 2:
+        return x0, y0, x1, y1, 0
+    return nx0 + X0, ny0 + Y0, nx1 + X0, ny1 + Y0, n
+
+
 class JeuOcrFL(Etape):
     nom = "jeu_ocr_fl"
     bloquante = False
@@ -36,7 +79,8 @@ class JeuOcrFL(Etape):
         return [self.manifeste_de(Gabarit), self.manifeste_de(Ingestion)]
 
     def reglages(self) -> dict:
-        return {"marge_px": 4, "paralleles": 16, "sortie": "jeux/ocr_fl/LS{lot:02d}", **(self.cfg.get("jeu_ocr_fl") or {})}
+        return {"marge_px": 4, "caler_traits": False, "paralleles": 16, "sortie": "jeux/ocr_fl/LS{lot:02d}",
+                **(self.cfg.get("jeu_ocr_fl") or {})}
 
     @property
     def dossier(self) -> str:
@@ -127,7 +171,8 @@ class JeuOcrFL(Etape):
               f"(B {comptes['arbitres_B']}, C exclus {comptes['exclus_C']}, vides {comptes['vides']})")
         if self.essai:
             return comptes, {}
-        marge = int(r["marge_px"])
+        marge, caler = int(r["marge_px"]), bool(r.get("caler_traits"))
+        print(f"[jeu_ocr_fl] LS{self.lot:02d} : " + ("cases calees sur les traits du tableau" if caler else f"marge {marge} px"))
 
         local = threading.local()                                        # un ZipFile par zip et par fil (lu a la demande)
 
@@ -155,15 +200,19 @@ class JeuOcrFL(Etape):
                 t, (x, y, w, h), ident_zone = zones[p][ch]
                 im, ref = recales[t]
                 W, H = ref["largeur"], ref["hauteur"]
-                x0, y0 = max(0, int(x * W) - marge), max(0, int(y * H) - marge)
-                x1, y1 = min(im.shape[1], int((x + w) * W) + marge), min(im.shape[0], int((y + h) * H) + marge)
+                if caler:
+                    x0, y0, x1, y1, bords = caler_sur_traits(im, int(x * W), int(y * H), int((x + w) * W), int((y + h) * H))
+                else:
+                    x0, y0 = max(0, int(x * W) - marge), max(0, int(y * H) - marge)
+                    x1, y1 = min(im.shape[1], int((x + w) * W) + marge), min(im.shape[0], int((y + h) * H) + marge)
+                    bords = -1
                 b = io.BytesIO()
                 Image.fromarray(im[y0:y1, x0:x1]).save(b, format="PNG")
                 ident = f"LS{self.lot:02d}_FL_{k}_P{p:02d}_{ch}"
                 self.ecrire(f"{self.dossier}/images/{ident}.png", b.getvalue())
                 res.append({"id": ident, "cle": f"{k}#P{p:02d}", "champ": ch, "texte": texte, "bloc": self.lot,
                             "lot": f"LS{self.lot:02d}", "source": source, "zone_gabarit": ident_zone,
-                            "largeur": x1 - x0, "hauteur": y1 - y0, "document": "FL"})
+                            "largeur": x1 - x0, "hauteur": y1 - y0, "document": "FL", "bords_cales": bords})
             return res
 
         lignes, manquees = [], 0

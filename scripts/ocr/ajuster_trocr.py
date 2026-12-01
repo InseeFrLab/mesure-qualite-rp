@@ -10,6 +10,12 @@ DONNEES REELLES : jeu, modele ajuste et predictions restent sur LS3 (bucket et M
 Usage (service GPU, dossier contenant ce fichier et reference.py) :
   python ajuster_trocr.py --essai                      300 lignes, 1 epoque : verifie tout en 5 min, n'ecrit rien
   python ajuster_trocr.py --nom trocr-large-fr --heures 6
+  python ajuster_trocr.py --jeu jeux/ocr/lignes_bi_fl.csv --nom trocr-large-fr-v2 --heures 8      (RECETTE 2)
+
+Recette 2 (par defaut) : un jeton de champ en tete du decodeur (<NOM>, <CNAI>...), augmentation plausible (position
+et marge de la decoupe, rotation, cisaillement, flou, contraste, JPEG), lissage des etiquettes 0,1, tirage pondere
+par champ (champs durs plus souvent), choix de l'epoque sur le taux de lignes justes de LS11, test en beam search.
+--recette 1 : l'ancien comportement (pour comparer).
 """
 from __future__ import annotations
 
@@ -83,9 +89,74 @@ def images(fs, t: pd.DataFrame, partie: str) -> dict:
     return deja
 
 
+CHAMPS_JETONS = ["NOM", "PRENOM", "JNAI", "MNAI", "ANAI", "DPNAI", "CNAI"]
+POIDS_CHAMPS = {"CNAI": 2.0, "NOM": 1.5, "PRENOM": 1.0, "DPNAI": 0.6, "JNAI": 0.5, "MNAI": 0.5, "ANAI": 0.5}
+
+
+def jeton(champ: str) -> str:
+    return f"<{champ}>"
+
+
+def agrandir_vocabulaire(dec, n: int):
+    """Ajoute des lignes aux embeddings d'entree et de sortie du decodeur (moyenne des anciennes), sans changer
+    le partage des poids d'origine (resize_token_embeddings peut lier la sortie a l'entree)."""
+    e, o = dec.get_input_embeddings(), dec.get_output_embeddings()
+    lies = o is not None and o.weight.data_ptr() == e.weight.data_ptr()
+    n0, dim = e.weight.shape
+    ne = torch.nn.Embedding(n, dim, padding_idx=e.padding_idx).to(e.weight.device, e.weight.dtype)
+    ne.weight.data[:n0] = e.weight.data
+    ne.weight.data[n0:] = e.weight.data.mean(0, keepdim=True)
+    dec.set_input_embeddings(ne)
+    if o is not None:
+        if lies:
+            o.weight = ne.weight
+        else:
+            no = torch.nn.Linear(o.in_features, n, bias=o.bias is not None).to(o.weight.device, o.weight.dtype)
+            no.weight.data[:n0] = o.weight.data
+            no.weight.data[n0:] = o.weight.data.mean(0, keepdim=True)
+            if o.bias is not None:
+                no.bias.data[:n0] = o.bias.data
+                no.bias.data[n0:] = o.bias.data.min()
+            dec.set_output_embeddings(no)
+    dec.config.vocab_size = n
+    print(f"[trocr] vocabulaire {n0} -> {n} (sortie {'liee' if lies else 'separee'} comme a l'origine)")
+
+
+def augmenter_fort(im: Image.Image) -> Image.Image:
+    """Variantes plausibles d'une decoupe : le texte reste le meme et lisible pour un humain."""
+    from PIL import ImageEnhance, ImageFilter, ImageOps
+
+    g = im.convert("L")
+    w, h = g.size
+    # position et marge de la decoupe : on rogne a peine (2 px, sans couper l'ecriture) ou on ajoute du blanc
+    def bord(n):
+        return random.randint(-2, max(3, n // 12))
+    l, r, t_, b = bord(w), bord(w), bord(h), bord(h)
+    g = ImageOps.expand(g, border=(max(0, l), max(0, t_), max(0, r), max(0, b)), fill=255)
+    W, H = g.size
+    g = g.crop((max(0, -l), max(0, -t_), W - max(0, -r), H - max(0, -b)))
+    if random.random() < 0.5:                                   # rotation et cisaillement legers
+        g = g.rotate(random.uniform(-2, 2), resample=Image.BILINEAR, expand=True, fillcolor=255)
+        k = random.uniform(-0.25, 0.25)
+        g = g.transform(g.size, Image.AFFINE, (1, k, -k * g.height / 2, 0, 1, 0), resample=Image.BILINEAR, fillcolor=255)
+    w2 = max(8, round(g.width * random.uniform(0.85, 1.15)))   # etirement horizontal
+    g = g.resize((w2, g.height))
+    if random.random() < 0.15:                                  # trait plus epais (amincir effacerait les traits fins)
+        g = g.filter(ImageFilter.MinFilter(3))
+    if random.random() < 0.3:
+        g = g.filter(ImageFilter.GaussianBlur(random.uniform(0.3, 1.0)))
+    if random.random() < 0.5:
+        g = ImageEnhance.Contrast(g).enhance(random.uniform(0.6, 1.4))
+        g = ImageEnhance.Brightness(g).enhance(random.uniform(0.85, 1.15))
+    if random.random() < 0.3:                                   # compression JPEG
+        b_ = io.BytesIO(); g.save(b_, format="JPEG", quality=random.randint(30, 80)); g = Image.open(b_).convert("L")
+    return g.convert("RGB")
+
+
 class Jeu(torch.utils.data.Dataset):
-    def __init__(self, t, octets, proc, augmenter):
-        self.t, self.o, self.proc, self.aug = t.reset_index(drop=True), octets, proc, augmenter
+    def __init__(self, t, octets, proc, augmenter, jetons=False, indices=False):
+        self.t, self.o, self.proc, self.aug, self.jetons = t.reset_index(drop=True), octets, proc, augmenter, jetons
+        self.indices = indices                                  # rendre aussi le numero de ligne (exemples difficiles)
 
     def __len__(self):
         return len(self.t)
@@ -93,32 +164,58 @@ class Jeu(torch.utils.data.Dataset):
     def __getitem__(self, i):
         x = self.t.iloc[i]
         im = Image.open(io.BytesIO(self.o[x.id])).convert("RGB")
-        if self.aug:                                            # leger etirement horizontal
+        if self.aug == "fort":
+            im = augmenter_fort(im)
+        elif self.aug:                                          # leger etirement horizontal
             w = max(8, round(im.width * random.uniform(0.85, 1.15)))
             im = im.resize((w, im.height))
         px = self.proc(images=im, return_tensors="pt").pixel_values[0]
         lab = self.proc.tokenizer(x.cible, max_length=40, truncation=True).input_ids
-        return px, lab
+        if self.jetons:                                         # <s> <CHAMP> texte </s>
+            lab = lab[:1] + [self.proc.tokenizer.convert_tokens_to_ids(jeton(x.champ))] + lab[1:]
+        return (px, lab, i) if self.indices else (px, lab)
 
 
 def assembler(lot, pad):
-    px = torch.stack([a for a, _ in lot])
-    n = max(len(b) for _, b in lot)
+    px = torch.stack([x[0] for x in lot])
+    n = max(len(x[1]) for x in lot)
     lab = torch.full((len(lot), n), -100, dtype=torch.long)
-    for i, (_, b) in enumerate(lot):
-        lab[i, :len(b)] = torch.tensor(b)
+    for i, x in enumerate(lot):
+        lab[i, :len(x[1])] = torch.tensor(x[1])
+    if len(lot[0]) == 3:                                        # avec les numeros de ligne (exemples difficiles)
+        return px, lab, torch.tensor([x[2] for x in lot])
     return px, lab
 
 
-def lire(modele, proc, t, octets, dev, batch=96):
+def repondere(base: torch.Tensor, durete: torch.Tensor) -> torch.Tensor:
+    """EXEMPLES DIFFICILES : poids de tirage = poids du champ x (0,5 + durete relative, plafonnee a 3).
+    durete = perte moyenne de la ligne / perte moyenne de toutes les lignes (1 = jamais vue)."""
+    d = durete / durete.mean().clamp(min=1e-6)
+    return base * (0.5 + d.clamp(max=3.0))
+
+
+def lire(modele, proc, t, octets, dev, batch=96, jetons=False, beams=1):
+    """Lecture par paquets d'un meme champ quand il y a des jetons (meme debut de decodeur dans le paquet)."""
     modele.eval()
-    jeu = Jeu(t, octets, proc, False)
-    dl = torch.utils.data.DataLoader(jeu, batch_size=batch, num_workers=8, collate_fn=lambda l: assembler(l, 0))
-    lus = []
+    t = t.reset_index(drop=True)
+    tok = proc.tokenizer
+    groupes = [(None, t.index)] if not jetons else [(c, g.index) for c, g in t.groupby("champ")]
+    lus = [""] * len(t)
     with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
-        for px, _ in dl:
-            ids = modele.generate(px.to(dev), max_new_tokens=40, num_beams=1)
-            lus += proc.batch_decode(ids, skip_special_tokens=True)
+        for champ, idx in groupes:
+            jeu = Jeu(t.loc[idx], octets, proc, False)
+            dl = torch.utils.data.DataLoader(jeu, batch_size=max(8, batch // max(1, beams)), num_workers=8,
+                                             collate_fn=lambda l: assembler(l, 0))
+            k = 0
+            for px, _ in dl:
+                extra = {}
+                if jetons:
+                    debut = [modele.config.decoder_start_token_id, tok.bos_token_id, tok.convert_tokens_to_ids(jeton(champ))]
+                    extra["decoder_input_ids"] = torch.tensor([debut] * len(px), device=dev)
+                ids = modele.generate(px.to(dev), max_new_tokens=42, num_beams=beams, **extra)
+                for txt in proc.batch_decode(ids, skip_special_tokens=True):
+                    lus[idx[k]] = txt
+                    k += 1
     return lus
 
 
@@ -157,6 +254,10 @@ def main(argv=None):
     p.add_argument("--reprendre", action="store_true")
     p.add_argument("--jeu", default="jeux/ocr/lignes.csv", help="BI + FL : jeux/ocr/lignes_bi_fl.csv")
     p.add_argument("--geler-encodeur", action="store_true", help="n'ajuster que le decodeur (si sur-apprentissage)")
+    p.add_argument("--champs", nargs="+", default=None, help="n'entrainer et ne mesurer que ces champs (ex. NOM PRENOM)")
+    p.add_argument("--recette", type=int, choices=[1, 2], default=2, help="1 : l'ancien reglage ; 2 : strategie HTR")
+    p.add_argument("--lissage", type=float, default=None, help="lissage des etiquettes (recette 2 : 0.1)")
+    p.add_argument("--beams", type=int, default=None, help="beam search au test LS12 (recette 2 : 4)")
     a = p.parse_args(argv)
     assert torch.cuda.is_available(), "pas de GPU : ce script est fait pour le service vscode-pytorch"
     dev, t_debut = "cuda", time.time()
@@ -171,6 +272,13 @@ def main(argv=None):
     print(f"[trocr] jeu : {a.jeu}")
     t["cible"] = [normaliser(x) for x in t.texte]
     t = t[t.cible != ""]
+    if a.champs:
+        t = t[t.champ.isin(a.champs)]
+    r2 = a.recette == 2
+    a.lissage = (0.1 if r2 else 0.0) if a.lissage is None else a.lissage
+    a.beams = (4 if r2 else 1) if a.beams is None else a.beams
+    print(f"[trocr] recette {a.recette} : jeton de champ {r2}, augmentation {'forte' if r2 else 'legere'}, "
+          f"lissage {a.lissage}, tirage pondere {r2}, choix sur le taux, test beam {a.beams}")
     tr, va, te = (t[t.partie == x].reset_index(drop=True) for x in ("entrainement", "validation", "test"))
     if a.essai:
         tr, va, te, a.epoques = tr.sample(300, random_state=0), va.head(100), te.head(100), 1
@@ -178,13 +286,20 @@ def main(argv=None):
           f"GPU {torch.cuda.get_device_name(0)} | {a.heures} h au plus")
     oct_ = {**images(fs, tr, "entrainement"), **images(fs, va, "validation"), **images(fs, te, "test")}
 
-    d = recuperer_modele(a.modele)
+    d = Path(a.modele) if Path(a.modele).is_dir() else recuperer_modele(a.modele)
     proc = TrOCRProcessor.from_pretrained(str(d))
     modele = VisionEncoderDecoderModel.from_pretrained(str(d)).to(dev)
     tok = proc.tokenizer
     modele.config.decoder_start_token_id = modele.config.decoder_start_token_id or tok.cls_token_id or tok.bos_token_id
     modele.config.pad_token_id = tok.pad_token_id
     modele.config.eos_token_id = tok.sep_token_id or tok.eos_token_id
+    if r2:
+        nouveaux = [jeton(c) for c in CHAMPS_JETONS if jeton(c) not in tok.get_vocab()]
+        if nouveaux:
+            tok.add_special_tokens({"additional_special_tokens": tok.additional_special_tokens + nouveaux})
+            agrandir_vocabulaire(modele.decoder, len(tok))
+            modele.config.decoder.vocab_size = len(tok)
+            print(f"[trocr] jetons de champ ajoutes : {' '.join(nouveaux)} (vocabulaire {len(tok)})")
     if a.geler_encodeur:
         for q in modele.encoder.parameters():
             q.requires_grad = False
@@ -192,14 +307,24 @@ def main(argv=None):
     print(f"[trocr] {sum(q.numel() for q in a_regler):,} poids ajustes sur {sum(q.numel() for q in modele.parameters()):,}"
           f"{' (encodeur gele)' if a.geler_encodeur else ' (ajustement complet)'}")
     optim = torch.optim.AdamW(a_regler, lr=a.lr, weight_decay=0.01)
-    dl = torch.utils.data.DataLoader(Jeu(tr, oct_, proc, True), batch_size=a.batch, shuffle=True, num_workers=8,
+    if r2:
+        poids = torch.tensor([POIDS_CHAMPS.get(c, 1.0) for c in tr.champ], dtype=torch.double)
+        tirage = torch.utils.data.WeightedRandomSampler(poids, num_samples=len(tr), replacement=True)
+        print("[trocr] tirage pondere : " + ", ".join(f"{c} x{POIDS_CHAMPS.get(c, 1.0)}" for c in sorted(tr.champ.unique())))
+    if r2:
+        durete = torch.ones(len(tr), dtype=torch.double)       # 1 = pas encore vue
+    dl = torch.utils.data.DataLoader(Jeu(tr, oct_, proc, "fort" if r2 else True, jetons=r2, indices=r2), batch_size=a.batch,
+                                     shuffle=not r2, sampler=tirage if r2 else None, num_workers=8,
                                      collate_fn=lambda l: assembler(l, tok.pad_token_id), drop_last=True)
     pas_total = a.epoques * len(dl)
     sched = torch.optim.lr_scheduler.LambdaLR(optim, lambda s: min(1.0, (s + 1) / 500) * max(0.05, 1 - s / pas_total))
     local = LOCAL / a.nom
     reglages = {"modele": a.modele, "lr": a.lr, "batch": a.batch, "epoques_max": a.epoques, "patience": a.patience,
                 "lignes_entrainement": len(tr), "texte": "normalise (majuscules sans accents)", "precision": "bf16",
-                "jeu": a.jeu, "encodeur_gele": a.geler_encodeur}
+                "jeu": a.jeu, "encodeur_gele": a.geler_encodeur, "recette": a.recette, "lissage": a.lissage,
+                "beams_test": a.beams, "champs": a.champs or "tous", "jeton_champ": r2,
+                "poids_champs": POIDS_CHAMPS if r2 else "aucun", "choix_epoque": "taux" if r2 else "cer",
+                "exemples_difficiles": "poids x (0,5 + perte relative <= 3), apres chaque epoque" if r2 else "non"}
     histo, meilleur, sans, ep0 = [], None, 0, 0
     if a.reprendre and (local / "reprise.pt").exists():
         ck = torch.load(local / "reprise.pt", map_location="cpu", weights_only=False)
@@ -212,9 +337,33 @@ def main(argv=None):
             break
         modele.train()
         t0, perte, n = time.time(), 0.0, 0
-        for k, (px, lab) in enumerate(dl):
+        for k, lot_ in enumerate(dl):
+            px, lab = lot_[0], lot_[1]
             with torch.autocast("cuda", dtype=torch.bfloat16):
-                loss = modele(pixel_values=px.to(dev), labels=lab.to(dev)).loss
+                lab = lab.to(dev)
+                if r2:                                          # le jeton de champ est donne, pas a predire
+                    from transformers.models.vision_encoder_decoder.modeling_vision_encoder_decoder import shift_tokens_right
+                    dec_in = shift_tokens_right(lab, modele.config.pad_token_id, modele.config.decoder_start_token_id)
+                    lab = lab.clone()
+                    lab[:, :2] = -100
+                    sortie = modele(pixel_values=px.to(dev), decoder_input_ids=dec_in, labels=lab)
+                else:
+                    sortie = modele(pixel_values=px.to(dev), labels=lab)
+                if r2:                                          # perte par ligne : pour la moyenne et pour la durete
+                    lg = sortie.logits
+                    ce = torch.nn.functional.cross_entropy(lg.float().transpose(1, 2), lab, ignore_index=-100,
+                                                           label_smoothing=a.lissage, reduction="none")
+                    garde = (lab != -100).float()
+                    loss = ce.sum() / garde.sum().clamp(min=1)
+                    par_ligne = (ce.sum(1) / garde.sum(1).clamp(min=1)).detach().double().cpu()
+                    i_ = lot_[2]
+                    durete[i_] = torch.where(durete[i_] == 1.0, par_ligne, 0.5 * durete[i_] + 0.5 * par_ligne)
+                elif a.lissage > 0:
+                    lg = sortie.logits
+                    loss = torch.nn.functional.cross_entropy(lg.float().reshape(-1, lg.size(-1)), lab.reshape(-1),
+                                                             ignore_index=-100, label_smoothing=a.lissage)
+                else:
+                    loss = sortie.loss
             optim.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(modele.parameters(), 1.0)
@@ -222,10 +371,15 @@ def main(argv=None):
             perte, n = perte + loss.item(), n + 1
             if k % 200 == 0:
                 print(f"[trocr]   epoque {ep} : {k}/{len(dl)} lots | perte {perte / n:.3f} | {(time.time() - t0) / 60:.1f} min")
-        lus = lire(modele, proc, va, oct_, dev)
+        lus = lire(modele, proc, va, oct_, dev, jetons=r2)
         mv = mesurer(pd.DataFrame({"champ": va.champ, "attendu": va.cible, "lu": [normaliser(x) for x in lus]}))
         tous = mv[mv.champ == "TOUS"].iloc[0]
-        progres = meilleur is None or tous.cer_pct < meilleur
+        if r2:                                                  # le tirage de l'epoque suivante : plus de lignes difficiles
+            tirage.weights = repondere(poids, durete)
+            w = pd.Series(tirage.weights.numpy() / poids.numpy()).groupby(tr.champ.values).mean().round(2)
+            print("[trocr] exemples difficiles : poids moyen par champ (1 = normal) " + ", ".join(f"{c} {v}" for c, v in w.items()))
+        score = (float(tous.taux_pct), -float(tous.cer_pct)) if r2 else (-float(tous.cer_pct),)
+        progres = meilleur is None or tuple(score) > tuple(meilleur)
         h = {"epoque": ep, "perte": round(perte / max(n, 1), 4), "val_taux_pct": float(tous.taux_pct),
              "val_cer_pct": float(tous.cer_pct), "minutes": round((time.time() - t0) / 60, 1), "meilleur": progres}
         histo.append(h)
@@ -233,7 +387,7 @@ def main(argv=None):
               f"CER {tous.cer_pct} %{' (meilleur)' if progres else ''} | {h['minutes']} min")
         print(mv.to_string(index=False))
         if progres:
-            meilleur, sans = float(tous.cer_pct), 0
+            meilleur, sans = list(score), 0
             if not a.essai:
                 modele.save_pretrained(local / "meilleur"); proc.save_pretrained(local / "meilleur")
                 (local / "meilleur" / "mesure_validation.csv").write_text(mv.to_csv(index=False))
@@ -252,7 +406,12 @@ def main(argv=None):
     # ---- test LS12, une seule fois, avec le meilleur modele
     if not a.essai and (local / "meilleur" / "config.json").exists():
         modele = VisionEncoderDecoderModel.from_pretrained(str(local / "meilleur")).to(dev)
-    lus = lire(modele, proc, te, oct_, dev)
+    if a.beams > 1:                                             # le meme modele sur LS11 en beam : pour information
+        mvb = mesurer(pd.DataFrame({"champ": va.champ, "attendu": va.cible,
+                                    "lu": [normaliser(x) for x in lire(modele, proc, va, oct_, dev, jetons=r2, beams=a.beams)]}))
+        print(f"[trocr] validation LS11 en beam {a.beams} (meilleure epoque) :")
+        print(mvb.to_string(index=False))
+    lus = lire(modele, proc, te, oct_, dev, jetons=r2, beams=a.beams)
     te = te.assign(lu_brut=lus, lu=[normaliser(x) for x in lus], attendu=te.cible)
     m = mesurer(te[["champ", "attendu", "lu"]])
     print(pd.DataFrame(histo).to_string(index=False))

@@ -24,21 +24,26 @@ def main(argv=None):
 
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--lots", default="1-12")
+    p.add_argument("--sortie-fl", default="jeux/ocr_fl/lignes.csv", help="les lignes FL (nouveau nom : l'ancien jeu reste)")
+    p.add_argument("--sortie", default="jeux/ocr/lignes_bi_fl.csv", help="le jeu commun BI + FL")
     a = p.parse_args(argv)
     fs, cfg = connexion(), configuration()
     racine = cfg["racine_complete"]
     fl = assembler_fl(fs, cfg, lire_lots(a.lots))
     if fl.empty:
         raise SystemExit("[assembler_fl] aucun jeu FL : lancer d'abord jeu_ocr_fl --lot N")
-    fs.pipe(f"{racine}/jeux/ocr_fl/lignes.csv", fl.to_csv(index=False).encode())
+    for chemin in (a.sortie_fl, a.sortie):
+        if fs.exists(f"{racine}/{chemin}") and chemin not in ("jeux/ocr_fl/lignes.csv", "jeux/ocr/lignes_bi_fl.csv"):
+            raise SystemExit(f"[assembler_fl] {chemin} existe deja : choisir un autre nom (rien n'est ecrit)")
+    fs.pipe(f"{racine}/{a.sortie_fl}", fl.to_csv(index=False).encode())
     bi = pd.read_csv(io.BytesIO(fs.cat(f"{racine}/jeux/ocr/lignes.csv")), dtype=str).fillna("")
     bi["document"] = bi.get("document", "BI")
     bi.loc[bi.document == "", "document"] = "BI"
     tout = pd.concat([bi, fl], ignore_index=True)
-    fs.pipe(f"{racine}/jeux/ocr/lignes_bi_fl.csv", tout.to_csv(index=False).encode())
+    fs.pipe(f"{racine}/{a.sortie}", tout.to_csv(index=False).encode())
     print(tout.groupby(["partie", "document", "champ"]).size().unstack(fill_value=0).to_string())
-    print(f"\n[assembler_fl] FL : {len(fl)} lignes -> {racine}/jeux/ocr_fl/lignes.csv")
-    print(f"[assembler_fl] BI + FL : {len(tout)} lignes -> {racine}/jeux/ocr/lignes_bi_fl.csv")
+    print(f"\n[assembler_fl] FL : {len(fl)} lignes -> {racine}/{a.sortie_fl}")
+    print(f"[assembler_fl] BI + FL : {len(tout)} lignes -> {racine}/{a.sortie}")
 
 
 if __name__ == "__main__":
