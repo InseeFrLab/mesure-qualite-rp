@@ -34,6 +34,7 @@ from .controle import Controle
 from .decoupe import Decoupe
 from .divergences import Divergences
 from .fiqual import Fiqual
+from .fiqual_fl import FiqualFL
 from .gabarit import Gabarit
 from .lecture_fl import ConsignesFL, ControleFL, DecoupeFL, LectureFL
 from .lecture_fl_encre import ControleFLEncre, LectureFLEncre
@@ -43,7 +44,7 @@ from .jeu_ocr_fl import JeuOcrFL
 from .lecture import Lecture
 
 ETAPES = {"ingestion": Ingestion, "gabarit": Gabarit, "decoupe_fl": DecoupeFL, "lecture_fl": LectureFL, "consignes_fl": ConsignesFL, "controle_fl": ControleFL, "lecture_fl_encre": LectureFLEncre, "controle_fl_encre": ControleFLEncre, "divergences": Divergences, "decoupe": Decoupe, "lecture": Lecture,
-          "consignes": Consignes, "fiqual": Fiqual, "controle": Controle,
+          "consignes": Consignes, "fiqual": Fiqual, "fiqual_fl": FiqualFL, "controle": Controle,
           "jeu_ocr": JeuOcr, "jeu_ocr_fl": JeuOcrFL}
 PRODUCTION = ["ingestion", "decoupe", "lecture", "consignes", "fiqual"]
 EVALUATION = ["divergences", "controle"]
