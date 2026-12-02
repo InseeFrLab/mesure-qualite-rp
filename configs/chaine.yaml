@@ -124,6 +124,9 @@ consignes:
     communes: communes2026_geo2025.txt      # collecte 2026
     pays: pays.txt
     groupes: {naissance: [COMMUNE, DEPARTEMENT, PAYS]}
+    commune_proche:                         # C13 : commune lue absente du departement ecrit -> la plus proche, si elle est seule
+      caracteres: 2                         # ecart maximal (12 lots : commune de naissance 68,7 % -> 79,1 %, 30 abimees sur 1 393)
+      groupes: {naissance: [COMMUNE, DEPARTEMENT]}
   arrondissements:                          # Paris, Lyon, Marseille (consignes de saisie) : commune -> son departement
     naissance.COMMUNE: naissance.DEPARTEMENT
     CETU: DETU

@@ -428,6 +428,87 @@ def retablir_lieux(t: pd.DataFrame, groupes: dict, communes: dict, pays_connus: 
     return t, dict(comptes)
 
 
+# ---- commune la plus proche dans le departement ecrit (consignes C13, algorithme general ; fonctions pures, testees) ----
+# Mesure sur les 12 lots (commune de naissance, face au prestataire) : 68,7 % -> 79,1 %, 1 306 devenues justes, 30 abimees.
+NE_PAS_CODER = {"98", "99", "984", "985", "986", "987", "988", "989"}     # C13 : departements pour lesquels on ne code pas
+
+
+def cle_dep(d) -> str:
+    """Departement tel qu'il est saisi : 2 -> 02, 976 -> 976, 2a -> 2A."""
+    d = re.sub(r"\s+", "", str(d or "")).upper()
+    return d.zfill(2) if d.isdigit() else d
+
+
+def ecart(a: str, b: str, maxi: int) -> int:
+    """Nombre de caracteres a changer, ajouter ou retirer pour passer de a a b ; maxi + 1 des qu'on depasse maxi."""
+    if abs(len(a) - len(b)) > maxi:
+        return maxi + 1
+    avant = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        ligne = [i]
+        for j, cb in enumerate(b, 1):
+            ligne.append(min(avant[j] + 1, ligne[-1] + 1, avant[j - 1] + (ca != cb)))
+        if min(ligne) > maxi:
+            return maxi + 1
+        avant = ligne
+    return avant[-1]
+
+
+def communes_par_departement(octets: bytes) -> dict[str, dict[str, str]]:
+    """Dictionnaire des communes de la saisie (DEP|code_dep|code_commune|ncc2) -> {departement saisi : {cle : libelle}}."""
+    res = defaultdict(dict)
+    for x in _texte(octets)[1:]:
+        m = x.split("|")
+        if len(m) >= 4 and m[3].strip():
+            res[cle_dep(m[0])].setdefault(cle_lieu(m[3]), m[3].strip().upper())
+    return dict(res)
+
+
+def commune_proche(commune, dep, par_dep: dict, maxi: int = 2) -> str | None:
+    """Le libelle du dictionnaire a ecrire a la place de la commune lue, ou None si on ne change rien.
+    On ne cherche que dans le departement ecrit. Si la commune lue n'y existe pas, on prend la commune la plus proche
+    (maxi caracteres d'ecart au plus), seulement si elle est SEULE a cette distance (C13 : sans ambiguite).
+    Departement vide, inconnu, etranger ou d'outre-mer non code (NE_PAS_CODER) : on ne change rien."""
+    if _vide(commune) or _vide(dep):
+        return None
+    d = cle_dep(dep)
+    noms = None if d in NE_PAS_CODER else par_dep.get(d)
+    k = cle_lieu(commune)
+    if not noms or not k or k in noms:
+        return None
+    par_ecart = defaultdict(set)
+    for cle, libelle in noms.items():
+        e = ecart(k, cle, maxi)
+        if e <= maxi:
+            par_ecart[e].add(libelle)
+    if not par_ecart:
+        return None
+    proches = par_ecart[min(par_ecart)]
+    return next(iter(proches)) if len(proches) == 1 else None
+
+
+def rapprocher_communes(t: pd.DataFrame, groupes: dict, par_dep: dict, maxi: int = 2) -> tuple[pd.DataFrame, dict]:
+    """t : cle, sujet, champ, lu (+ corrige). groupes : sujet -> (champ commune, champ departement).
+    Remplace la commune par celle du dictionnaire quand commune_proche en trouve une ; compte les remplacements."""
+    t = t.copy()
+    comptes = defaultdict(int)
+    for nom_sujet, champs in groupes.items():
+        cc, dc = champs[0], champs[1]
+        sous = t[t.sujet == nom_sujet]
+        ou = {(k, ch): i for i, k, ch in zip(sous.index, sous.cle, sous.champ)}
+        for k in sous.cle.unique():
+            ic, idep = ou.get((k, cc)), ou.get((k, dc))
+            if ic is None or idep is None:
+                continue
+            nouveau = commune_proche(t.at[ic, "lu"], t.at[idep, "lu"], par_dep, maxi)
+            if nouveau:
+                t.at[ic, "lu"] = nouveau
+                if "corrige" in t.columns:
+                    t.at[ic, "corrige"] = True
+                comptes[f"{nom_sujet}.{cc}"] += 1
+    return t, dict(comptes)
+
+
 class Consignes(Etape):
     nom = "consignes"
 
@@ -480,6 +561,13 @@ class Consignes(Etape):
             t["lu_consigne"] = t["lu"].fillna("")
             comptes["lieux"] = nl
             print(f"[consignes] lieux remis dans leur champ (C11, CP17) : {nl}")
+            cp = lx.get("commune_proche")
+            if cp:                                  # C13 : la commune la plus proche, dans le departement ecrit
+                par_dep = communes_par_departement(self.fs.cat(self.chemin(f"{dossier}/{lx['communes']}")))
+                t, npr = rapprocher_communes(t, {s: tuple(v) for s, v in cp["groupes"].items()}, par_dep,
+                                             int(cp.get("caracteres", 2)))
+                comptes["communes_rapprochees"] = npr
+                print(f"[consignes] communes rapprochees du dictionnaire, dans le departement ecrit (C13) : {npr}")
         for champ, liste in (self.reglages().get("listes") or {}).items():
             mots = lire_liste(self.fs.cat(self.chemin(liste)))
             idx = index_suppressions(mots)
