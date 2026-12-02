@@ -31,8 +31,19 @@ class Gabarit(Etape):
     limitable = False
     bloquante = False         # a passer a True quand la lecture de la FL utilisera ce gabarit
 
+    def annee_formulaires(self) -> int:
+        """Annee des PDF vierges utilises : celle de la collecte, sinon la plus recente des 5 annees precedentes."""
+        if getattr(self, "_annee_pdf", None) is None:
+            annee = int(self.cfg.get("annee_collecte"))
+            modeles = self.reglages()["formulaires"]
+            self._annee_pdf = next((a for a in range(annee, annee - 6, -1)
+                                    if all(self.fs.exists(self.chemin(v.format(annee=a))) for v in modeles.values())), annee)
+            if self._annee_pdf != annee:
+                print(f"[gabarit] pas de PDF vierge pour {annee} : les formulaires de {self._annee_pdf} sont utilises")
+        return self._annee_pdf
+
     def pdfs(self) -> dict[str, str]:
-        annee = self.cfg.get("annee_collecte")
+        annee = self.annee_formulaires()
         return {k: self.chemin(v.format(annee=annee)) for k, v in self.reglages()["formulaires"].items()}
 
     def entrees(self) -> list[str]:
@@ -77,7 +88,7 @@ class Gabarit(Etape):
         from ..fl import controle, formulaire, logement, tableaux
 
         r = self.reglages()
-        annee = self.cfg.get("annee_collecte")
+        annee = self.annee_formulaires()
         octets = {k: self.fs.cat(c) for k, c in self.pdfs().items()}
         empreintes = {k: hashlib.md5(o).hexdigest()[:8] for k, o in octets.items()}
         pages = {k: formulaire.pages(o) for k, o in octets.items()}

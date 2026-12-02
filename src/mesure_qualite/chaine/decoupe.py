@@ -6,6 +6,7 @@ Les parametres sont construits pour le lot, sans campagne a ecrire a la main dan
 from __future__ import annotations
 
 from .etape import Etape
+from .gabarit_bi import modele_bulletin
 from .ingestion import Ingestion
 
 
@@ -25,14 +26,18 @@ class Decoupe(Etape):
 
     def parametres(self):
         from ..decoupage import stockage
-        from ..decoupage.campagne import ParametresDecoupage, lire_configuration, racine_donnees
+        from ..decoupage.campagne import (
+            ParametresDecoupage,
+            lire_configuration,
+            racine_donnees,
+        )
 
         c = lire_configuration()
         general = c.get("decoupage") or {}
         r = self.cfg["decoupe"]
         images = self.autre(Ingestion).dossier_images
         return ParametresDecoupage(
-            campagne=f"LS{self.lot:02d}", formulaire=r["formulaire"], gabarit=r["gabarit"],
+            campagne=f"LS{self.lot:02d}", formulaire=r["formulaire"], gabarit=modele_bulletin(self, r["gabarit"]),
             scans=self.s3(images), suffixe=r.get("suffixe", r["formulaire"]),
             gabarits=stockage.joindre(racine_donnees(c), general.get("gabarits", "").strip("/")),
             sortie=self.s3(self.chemin_sortie(r["sortie"])), format=general.get("format", "jpg"),
