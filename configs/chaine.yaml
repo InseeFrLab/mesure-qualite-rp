@@ -21,10 +21,11 @@ ingestion:
 # 1 ter. gabarit de la feuille de logement : fabrique AUTOMATIQUEMENT depuis le PDF vierge de l'annee, verifie sur le lot
 #   python -m mesure_qualite.chaine gabarit --lot N
 gabarit:
-  formulaires:                              # PDF vierges deposes chaque annee (relatif a racine) ; {annee} = annee_collecte
-    METRO: "ressources/formulaires/FL_{annee}_METRO.pdf"
-    DOM: "ressources/formulaires/FL_{annee}_DOM.pdf"
-  formulaire_tableaux: METRO                # tableaux A-D identiques dans les deux formulaires
+  # TOUS les PDF vierges deposes pour l'annee sous ce nom (relatif a racine) ; {annee} = annee_collecte, * = nom du formulaire.
+  # 2026 : FL_2026_METRO.pdf et FL_2026_DOM.pdf. Une autre annee, deux, trois formulaires ou plus : rien a changer ici.
+  # Pas de PDF pour l'annee : ceux de l'annee precedente la plus proche sont utilises (5 ans au plus).
+  formulaires: "ressources/formulaires/FL_{annee}_*.pdf"
+  # les tableaux A-D sont identiques dans tous les formulaires d'une annee : lus sur METRO s'il existe, sinon sur le premier
   sortie: "ressources/gabarits"             # FL_<annee>_tableaux_<empreinte du PDF>.yaml et .png (gabarit sur le vierge)
   images_par_type: 200                      # images du lot lues (en memoire) pour le controle
   seuils:                                   # mesures sur LS12 (23/11/2026) : M/F 96-100 %, annee 97 %, M et F 0-1 %
@@ -53,11 +54,15 @@ decoupe_fl:                                 # FL : une decoupe par question, une
 lecture_fl:
   regle: {seuil: 0.015, ecart: 3.0}         # case marquee > 1,5 % d'encre ; la plus encree si 3 fois la 2e ; sinon C9 (code le plus eleve)
   part_feuilles_min: 0.99                   # feuilles avec leurs 5 images (TABA-D, LOG)
-  type_ligne: {METRO: "1", DOM: "2"}        # la ligne du logement dans le Fiqual
-  colonnes:                                 # question (ou ligne de grille) -> colonne de cette ligne ; LS12 (metro), LS02 (outre-mer)
-    METRO: {Q01: 17, Q02: 18, Q03: 20, Q05: 22, Q06: 23, Q07: 24, Q09: 26, Q10: 27, Q11: 28, Q12: 29, Q13: 30}
-    DOM: {Q01: 18, Q02: 19, Q03: 21, Q05: 23, Q06: 24, Q07: 25, Q09: 27, Q10: 28, Q11_L1: 29, Q11_L2: 30, Q11_L3: 31,
-          Q11_L4: 32, Q11_L5: 33, Q11_L6: 34, Q11_L7: 35, Q12: 36, Q13: 37, Q14: 38}
+  # La ligne du logement dans le Fiqual, par formulaire. "defaut" sert a un formulaire qui n'est pas nomme ici
+  # (PROVISOIRE : a confirmer avec le dessin d'enregistrement de l'annee ; le manifeste de fiqual_fl dit quand il a servi).
+  type_ligne: {METRO: "1", DOM: "2", defaut: "1"}
+  # Les colonnes des reponses ne sont plus ecrites question par question : elles sont deduites du formulaire de l'annee
+  # (les reponses dans l'ordre des questions, une colonne chacune), a partir de cette premiere colonne.
+  # Verifie sur 2026 : la regle redonne exactement les colonnes relevees a la main sur LS12 (metro) et LS02 (outre-mer),
+  #   METRO Q01 17 ... Q13 30 ; DOM Q01 18 ... Q14 38 (tests/test_fl_formulaires.py).
+  # Pour imposer des colonnes a un formulaire, on peut toujours les ecrire : colonnes: {NOM: {Q01: 17, ...}}.
+  premiere_colonne: {METRO: 17, DOM: 18, defaut: 17}
   personnes:                                # lignes A-D du Fiqual : une par personne ; colonne -> champ lu
     colonne_personne: 10
     colonnes:
@@ -65,9 +70,7 @@ lecture_fl:
       B: {NOM: 11, PRENOM: 12, SEXE: 13, ANNEE: 14, MERE_OU_PERE: 15, AUTRE_PARENT: 17}
       C: {NOM: 11, PRENOM: 12, SEXE: 13, ANNEE: 14, PARENT_1: 15, PARENT_2: 16, AUTRE_COMMUNE: 17}
       D: {NOM: 11, PRENOM: 12, SEXE: 13, ANNEE: 14, CONJOINT: 15}
-  colonnes_chiffres:                        # cases d'ecriture (annee, pieces) : pour l'instant "ecrit ou non"
-    METRO: {Q02: 19, Q04: 21, Q08: 25}
-    DOM: {Q02: 20, Q04: 22, Q08: 26}
+  # les cases d'ecriture (annee, nombre de pieces) ont leur colonne par la meme regle (pour l'instant "ecrit ou non")
 
 # 1 bis. divergences (pour l'evaluation seulement)
 divergences:

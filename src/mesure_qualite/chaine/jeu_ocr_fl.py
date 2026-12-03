@@ -133,7 +133,7 @@ class JeuOcrFL(Etape):
         import yaml
 
         gt = yaml.safe_load(self.fs.cat(m["comptes"]["tableaux"]["gabarit"]))
-        source = g.reglages().get("formulaire_tableaux", "METRO")
+        source = g.source_tableaux()
         pages = formulaire.pages(self.fs.cat(g.pdfs()[source]))
         zones = defaultdict(dict)
         for t, v in gt["types"].items():

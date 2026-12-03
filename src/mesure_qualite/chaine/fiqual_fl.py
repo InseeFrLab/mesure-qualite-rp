@@ -18,7 +18,7 @@ import pandas as pd
 
 from .etape import Etape
 from .fiqual import Fiqual, ligne, ut_et_numero
-from .lecture_fl import SEP, ConsignesFL, DecoupeFL
+from .lecture_fl import SEP, ConsignesFL, DecoupeFL, reglages_du_lot
 
 
 def construire(lu: pd.DataFrame, idx: pd.DataFrame, r: dict, propre, bruts: dict, longueurs: dict, pos_ut: int, pos_cab: int,
@@ -115,9 +115,10 @@ class FiqualFL(Etape):
                 longueurs, source = {t: n.most_common(1)[0][0] for t, n in tailles.items()}, "forme du Fiqual recu"
             else:
                 source = "minimum (derniere colonne ecrite)"
+        forme = idx.formulaire.iloc[0] if len(idx) else ""
+        r, origine = reglages_du_lot(self, r, forme)                 # colonnes du formulaire du lot, ecrites ou deduites
         lignes, c = construire(lu, idx, r, propre, bruts, {str(k): v for k, v in longueurs.items()}, POS_UT, POS_CAB, sep,
                                int(r.get("largeur_personne", 2)))
-        forme = idx.formulaire.iloc[0] if len(idx) else ""
         type_ligne = str(r["type_ligne"][forme])
         bi = []
         f_bi = self.autre(Fiqual).fichier
@@ -130,6 +131,8 @@ class FiqualFL(Etape):
         feuilles = int(idx.cle.nunique())
         comptes = {"formulaire": forme, "feuilles": feuilles, "lignes_fl": len(lignes), "lignes_bi": len(bi), "par_type": c,
                    "nb_colonnes": {t: longueurs[t] for t in sorted(longueurs) if t in c} or source, "nb_colonnes_source": source,
+                   "reglages_formulaire": origine, "colonnes_logement": {**r["colonnes"][forme], **{f"{q}_ECRIT": c_ for q, c_ in
+                                                                                         r["colonnes_chiffres"].get(forme, {}).items()}},
                    "fichier": self.fichier, "complet": self.complet}
         print(f"[fiqual_fl] LS{self.lot:02d} {forme} : {feuilles} feuilles | lignes par type {c} | colonnes : {source} | "
               f"complet : {len(lignes)} lignes FL + {len(bi)} lignes BI")

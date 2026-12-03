@@ -55,7 +55,7 @@ class LectureFLEncre(Etape):
         forme = c["formulaire_logement"]
         gt, gl = yaml.safe_load(self.fs.cat(c["tableaux"]["gabarit"])), yaml.safe_load(self.fs.cat(c["logement"]["gabarit"]))
         pdfs = g.pdfs()
-        source = g.reglages().get("formulaire_tableaux", "METRO")
+        source = g.source_tableaux()
         lecteur = LecteurFL(gt, gl, formulaire.pages(self.fs.cat(pdfs[source])), formulaire.pages(self.fs.cat(pdfs[forme])),
                             **{k: v for k, v in (self.reglages().get("regle") or {}).items() if k in ("seuil", "ecart")})
         types = set(gt["types"]) | {"LOG"}
@@ -119,8 +119,10 @@ class ControleFLEncre(Etape):
         lf = self.autre(LectureFLEncre)
         tl = pd.read_csv(io.BytesIO(self.fs.cat(f"{lf.sortie}/logements.csv")), dtype=str).fillna("")
         tp = pd.read_csv(io.BytesIO(self.fs.cat(f"{lf.sortie}/personnes.csv")), dtype=str).fillna("")
+        from .lecture_fl import reglages_du_lot
+
         forme = tl.formulaire.iloc[0] if len(tl) else ""
-        r = self.reglages()
+        r, _ = reglages_du_lot(self, self.reglages(), forme)
         type_ligne = str(r["type_ligne"][forme])
         colonnes, chiffres = r["colonnes"][forme], r.get("colonnes_chiffres", {}).get(forme, {})
         recu = Controle(self.lot, fs=self.fs, cfg=self.cfg).fiqual_recu()

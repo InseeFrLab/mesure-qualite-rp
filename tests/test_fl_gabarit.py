@@ -57,12 +57,12 @@ def test_gabarit_logement_automatique(pdf, pos, questions, cases):
         assert {f"Q11_L{i}_{k}" for i in range(1, 8) for k in (1, 2)} <= ids
 
 
-def lot_fabrique(n=60, graine=1):
+def lot_fabrique(n=60, graine=1, pdf=None):
     """Un faux lot : les images des tableaux decoupees dans le vierge (decalees), avec des traits d'encre."""
     from PIL import Image, ImageDraw
 
     rnd = random.Random(graine)
-    octets = METRO.read_bytes()
+    octets = (pdf or METRO).read_bytes()
     p1, p2 = formulaire.pages(octets)[:2]
     gab, _ = tableaux.fabriquer(octets, positions())
     glog, _ = logement.fabriquer(octets, {"page": 1, "x": 82, "y": 71, "largeur": 1668, "hauteur": 2339})

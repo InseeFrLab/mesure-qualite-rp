@@ -46,13 +46,40 @@ def mots(octets: bytes, numero: int, dpi: int = DPI) -> list[Mot]:
     gauche, _, _, haut = p.get_cropbox()          # l'origine de la page n'est pas toujours (0, 0)
     k = dpi / 72
     tp = p.get_textpage()
+    lettres = None
     res = []
     for i in range(tp.count_rects()):
         g, b, d, h = tp.get_rect(i)
         t = tp.get_text_bounded(g, b, d, h).strip()
-        if t:
-            res.append(Mot(round((g - gauche) * k), round((haut - h) * k), round((d - g) * k), round((h - b) * k), t))
+        if not t:
+            continue
+        morceaux = [(g, d, t)]
+        if " " in t:                              # etiquettes distinctes rendues en un seul morceau (ex. « F M ») : on les separe
+            if lettres is None:
+                lettres = [(tp.get_charbox(j), tp.get_text_range(j, 1)) for j in range(tp.count_chars())]
+            morceaux = separer(g, b, d, h, lettres) or morceaux
+        for g2, d2, t2 in morceaux:
+            res.append(Mot(round((g2 - gauche) * k), round((haut - h) * k), round((d2 - g2) * k), round((h - b) * k), t2))
     return res
+
+
+def separer(g: float, b: float, d: float, h: float, lettres: list, ecart: float = 1.5) -> list[tuple[float, float, str]]:
+    """Coupe un morceau de texte la ou deux lettres voisines sont separees de plus de `ecart` fois la hauteur du texte :
+    ce sont alors des etiquettes distinctes (« M » et « F » devant deux cases), pas les mots d'une phrase.
+    On ne coupe que si chaque partie est une courte etiquette (3 lettres au plus) : une ligne de texte justifiee reste entiere.
+    Renvoie [(gauche, droite, texte)] de gauche a droite, ou [] s'il n'y a rien a couper."""
+    dedans = sorted(((c[0], c[2], t) for c, t in lettres
+                     if t.strip() and g - 0.5 <= (c[0] + c[2]) / 2 <= d + 0.5 and b - 0.5 <= (c[1] + c[3]) / 2 <= h + 0.5))
+    if len(dedans) < 2:
+        return []
+    groupes = [[dedans[0]]]
+    for x in dedans[1:]:
+        if x[0] - groupes[-1][-1][1] > ecart * (h - b):
+            groupes.append([])
+        groupes[-1].append(x)
+    if len(groupes) < 2 or any(len(gr) > 3 for gr in groupes):     # seulement de courtes etiquettes (M, F, OUI, NON, 1, 2)
+        return []
+    return [(gr[0][0], gr[-1][1], "".join(x[2] for x in gr)) for gr in groupes]
 
 
 def boites(image: np.ndarray, largeur_max: float = 0.5) -> list[tuple[int, int, int, int]]:

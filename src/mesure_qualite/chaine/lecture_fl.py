@@ -40,9 +40,78 @@ def gabarits_du_lot(etape: Etape) -> tuple[str, dict, dict, list, list, dict]:
     gt = yaml.safe_load(etape.fs.cat(c["tableaux"]["gabarit"]))
     gl = yaml.safe_load(etape.fs.cat(c["logement"]["gabarit"]))
     pdfs = g.pdfs()
-    source = g.reglages().get("formulaire_tableaux", "METRO")
+    source = g.source_tableaux()
     octets_log = etape.fs.cat(pdfs[forme])
     return forme, gt, gl, formulaire.pages(etape.fs.cat(pdfs[source])), formulaire.pages(octets_log), {"octets_log": octets_log}
+
+
+def colonnes_du_formulaire(gab_logement: dict, premiere: int) -> tuple[dict, dict]:
+    """Les colonnes de la ligne du logement dans le Fiqual, deduites du formulaire : les reponses dans l'ordre des
+    questions, une colonne chacune, a partir de `premiere`. Dans une question : la case cochee, puis les chiffres ecrits ;
+    une grille donne une colonne par ligne.
+    -> (cases {Q01: 17, Q11_L1: 29, ...}, chiffres ecrits {Q02: 19, ...}), comme les reglages colonnes et colonnes_chiffres.
+    Sur les formulaires 2026, cette regle redonne exactement les colonnes relevees a la main (voir les tests)."""
+    from ..fl.consignes_fl import champs_question
+
+    cases, chiffres, col = {}, {}, int(premiere)
+    for q, champs in sorted(champs_question(gab_logement).items()):
+        for ch in champs:
+            if ch == "CODE":
+                cases[q] = col
+            elif ch in ("ANNEE", "NOMBRE"):
+                chiffres[q] = col
+            else:                                                     # L1, L2... : une ligne de grille
+                cases[f"{q}_{ch}"] = col
+            col += 1
+    return cases, chiffres
+
+
+def reglages_du_formulaire(r: dict, forme: str, gabarit_logement) -> tuple[dict, dict]:
+    """Les reglages lecture_fl completes pour le formulaire du lot, sans liste a ecrire pour un nouveau formulaire.
+
+    - colonnes, colonnes_chiffres : ceux de la configuration s'ils sont ecrits pour ce formulaire ; sinon deduits du
+      formulaire lui-meme (colonnes_du_formulaire), a partir de premiere_colonne[formulaire] (ou premiere_colonne.defaut).
+    - type_ligne : celui de la configuration pour ce formulaire, sinon type_ligne.defaut.
+    gabarit_logement : fonction sans argument qui renvoie le gabarit de la page logement (appelee seulement si besoin).
+    -> (reglages completes, origine de chaque reglage : "configuration", "formulaire" ou "valeur par defaut")."""
+    r = {**r, "type_ligne": dict(r.get("type_ligne") or {}), "colonnes": dict(r.get("colonnes") or {}),
+         "colonnes_chiffres": dict(r.get("colonnes_chiffres") or {})}
+    origine = {"formulaire": forme}
+    if forme in r["type_ligne"]:
+        origine["type_ligne"] = "configuration"
+    elif "defaut" in r["type_ligne"]:
+        r["type_ligne"][forme], origine["type_ligne"] = str(r["type_ligne"]["defaut"]), "valeur par defaut"
+    else:
+        raise SystemExit(f"[lecture_fl] formulaire {forme} : type de ligne du Fiqual inconnu\n"
+                         f"  -> ajouter lecture_fl.type_ligne.{forme} (ou lecture_fl.type_ligne.defaut) dans configs/chaine.yaml")
+    if forme in r["colonnes"]:
+        origine["colonnes"] = "configuration"
+        return r, origine
+    premieres = r.get("premiere_colonne") or {}
+    if forme in premieres:
+        premiere, origine["premiere_colonne"] = premieres[forme], "configuration"
+    elif "defaut" in premieres:
+        premiere, origine["premiere_colonne"] = premieres["defaut"], "valeur par defaut"
+    else:
+        raise SystemExit(f"[lecture_fl] formulaire {forme} : premiere colonne des reponses dans le Fiqual inconnue\n"
+                         f"  -> ajouter lecture_fl.premiere_colonne.{forme} (ou .defaut) dans configs/chaine.yaml")
+    r["colonnes"][forme], r["colonnes_chiffres"][forme] = colonnes_du_formulaire(gabarit_logement(), premiere)
+    origine["colonnes"] = "formulaire"
+    return r, origine
+
+
+def reglages_du_lot(etape: Etape, r: dict, forme: str) -> tuple[dict, dict]:
+    """reglages_du_formulaire avec le gabarit de la page logement valide pour ce lot (etape gabarit)."""
+    def gabarit_logement() -> dict:
+        m = etape.autre(Gabarit).manifeste()
+        if not m or not (m.get("comptes") or {}).get("logement", {}).get("gabarit"):
+            raise SystemExit(f"[{etape.nom}] LS{etape.lot:02d} : pas de gabarit de la page logement (lancer l'etape gabarit)")
+        return yaml.safe_load(etape.fs.cat(m["comptes"]["logement"]["gabarit"]))
+
+    r, origine = reglages_du_formulaire(r, forme, gabarit_logement)
+    if "valeur par defaut" in origine.values() or origine.get("colonnes") == "formulaire":
+        print(f"[{etape.nom}] formulaire {forme} : reglages du Fiqual {origine}")
+    return r, origine
 
 
 class DecoupeFL(Etape):
@@ -366,7 +435,7 @@ class ControleFL(Etape):
                 deux[(k, c)]["serree" if s_ == "fl_identite" else "ligne"] = v
         idx = pd.read_csv(io.BytesIO(self.fs.cat(self.autre(DecoupeFL).index)), dtype=str).fillna("")
         forme = idx.formulaire.iloc[0] if len(idx) else ""
-        r = self.reglages()
+        r, _ = reglages_du_lot(self, self.reglages(), forme)
         type_ligne, cols = str(r["type_ligne"][forme]), r["colonnes"][forme]
         chiffres = r.get("colonnes_chiffres", {}).get(forme, {})
         cols_p = r["personnes"]["colonnes"]

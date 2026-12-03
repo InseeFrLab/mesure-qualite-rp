@@ -27,6 +27,7 @@ from pathlib import Path
 import yaml
 
 SEUIL_REFORMULATION = 0.55
+SEUIL_MODALITES = 0.5                                    # part des mots de reponse propres a la question qui sont communs
 
 
 def propre(s) -> str:
@@ -178,10 +179,10 @@ def texte_du_pdf(chemin: str) -> str:
         return "\n".join(page.extract_text() or "" for page in PdfReader(chemin).pages)
 
 
-def questions_du_texte(texte: str) -> dict[int, str]:
-    """Les questions numerotees lues dans le texte d'un PDF : « 4 Quelle est la surface ... ? » -> {4: intitule}."""
+def questions_du_texte(texte: str) -> dict[int, tuple[str, str]]:
+    """Les questions numerotees lues dans le texte d'un PDF -> {numero: (intitule, texte jusqu'a la question suivante)}."""
     lignes = [x.strip() for x in texte.splitlines() if x.strip()]
-    res = {}
+    debuts = []                                          # (rang de la ligne, numero, intitule)
     for i, ligne in enumerate(lignes):
         m = re.match(r"(\d{1,2})\s*$", ligne)            # le numero seul sur sa ligne, l'intitule a la ligne suivante
         if m and i + 1 < len(lignes):
@@ -192,28 +193,50 @@ def questions_du_texte(texte: str) -> dict[int, str]:
         if not m or not 1 <= int(m.group(1)) <= 40:
             continue
         intitule = m.group(2)
-        for x in suite:
-            if "?" in intitule:
-                break
-            intitule += " " + x
-        if "?" in intitule:
-            res.setdefault(int(m.group(1)), intitule[:intitule.index("?") + 1])
+        if not intitule.rstrip().endswith(":"):           # « 6 Vous etes : » est aussi une question
+            for x in suite:
+                if "?" in intitule:
+                    break
+                intitule += " " + x
+            intitule = intitule[:intitule.index("?") + 1] if "?" in intitule else ""
+        if intitule and int(m.group(1)) not in {n for _, n, _ in debuts}:
+            debuts.append((i, int(m.group(1)), intitule))
+    res = {}
+    for k, (i, n, intitule) in enumerate(debuts):
+        fin = min(debuts[k + 1][0] if k + 1 < len(debuts) else len(lignes), i + 40)
+        res[n] = (intitule, "\n".join(lignes[i:fin]))
     return res
 
 
 def completer_precedent(prec: dict, chemin_pdf: str) -> list[int]:
     """Ajoute au modele de l'annee d'avant les questions qu'il n'a pas lues mais que le texte du PDF contient."""
     texte = texte_du_pdf(chemin_pdf)
-    connues = {str(b.get("question")) for b in prec["blocs"] if b.get("sorte") == "question"}
+    lues = questions_du_texte(texte)
+    connues = {str(b.get("question")): b for b in prec["blocs"] if b.get("sorte") == "question"}
     ajoutees = []
-    for n, intitule in sorted(questions_du_texte(texte).items()):
+    for n, (intitule, complet) in sorted(lues.items()):
         if str(n) not in connues:
-            prec["blocs"].append({"id": f"pdf_q{n}", "sorte": "question", "question": n, "intitule": intitule, "texte_complet": intitule})
+            prec["blocs"].append({"id": f"pdf_q{n}", "sorte": "question", "question": n, "intitule": intitule, "texte_complet": complet})
             ajoutees.append(n)
+        elif len(str(connues[str(n)].get("texte_complet") or "")) < len(complet):
+            connues[str(n)]["texte_complet"] = complet    # le modele a la question mais pas ses modalites
     prec["blocs"].append({"id": "pdf_texte", "sorte": "texte", "texte_complet": texte})
     c = prec.setdefault("controle", {})
     c["questions_manquantes"] = [n for n in c.get("questions_manquantes") or [] if n not in ajoutees]
     return ajoutees
+
+
+def mots_des_reponses(blocs: list[dict]) -> dict[str, set[str]]:
+    """Pour chaque question, les mots de ses modalites de reponse qui lui sont propres (absents de la plupart des autres questions)."""
+    brut = {}
+    for b in blocs:
+        complet, intitule = cle_texte(b.get("texte_complet")), cle_texte(b.get("intitule"))
+        brut[b["id"]] = {m for m in complet.replace(intitule, " ").split() if len(m) >= 4 and not m.isdigit()}
+    frequence = {}
+    for mots in brut.values():
+        for m in mots:
+            frequence[m] = frequence.get(m, 0) + 1
+    return {k: {m for m in mots if frequence[m] <= 2} for k, mots in brut.items()}
 
 
 def cle_question(b: dict) -> str:
@@ -240,14 +263,28 @@ def rapprocher(precedent: dict | None, g: dict) -> tuple[dict, list[dict]]:
             statut[b["id"]] = "identique" if str(a.get("question")) == str(b.get("question")) else f"renumerotee ({a.get('question')} -> {b.get('question')})"
         else:
             nouvelles.append(b)
-    for b in nouvelles:                                  # pas de correspondance exacte : la question la plus ressemblante
-        libres = [a for a in anc if a["id"] not in repris]
-        notes = [(difflib.SequenceMatcher(None, cle_texte(a.get("intitule")), cle_texte(b.get("intitule"))).ratio(), a) for a in libres]
-        note, a = max(notes, key=lambda x: x[0], default=(0, None))
-        if a is not None and note >= SEUIL_REFORMULATION:
-            repris.add(a["id"])
-            statut[b["id"]] = f"probablement reformulee, a confirmer : question {a.get('question')} de {nom_prec} « {propre(a.get('intitule'))[:90]} » (ressemblance {note:.2f})"
-        else:
+    # pas de correspondance exacte : la question la plus ressemblante, par son intitule OU par ses modalites de reponse
+    libres = [a for a in anc if a["id"] not in repris]
+    mots_n, mots_a = mots_des_reponses(nouvelles), mots_des_reponses(libres)
+    paires = []
+    for b in nouvelles:
+        for a in libres:
+            r = difflib.SequenceMatcher(None, cle_texte(a.get("intitule")), cle_texte(b.get("intitule"))).ratio()
+            communs = mots_n[b["id"]] & mots_a[a["id"]]
+            petit = min(len(mots_n[b["id"]]), len(mots_a[a["id"]]))
+            part = len(communs) / petit if petit >= 3 and len(communs) >= 3 else 0.0
+            if r >= SEUIL_REFORMULATION or part >= SEUIL_MODALITES:
+                paires.append((max(r, part), r, part, sorted(communs), b, a))
+    faits = set()
+    for _, r, part, communs, b, a in sorted(paires, key=lambda x: -x[0]):   # les paires les plus sures d'abord
+        if b["id"] in faits or a["id"] in repris:
+            continue
+        faits.add(b["id"])
+        repris.add(a["id"])
+        preuve = f"intitule ressemblant a {r:.2f}" if r >= SEUIL_REFORMULATION else f"intitule different, mais reponses communes : {', '.join(communs[:6])}"
+        statut[b["id"]] = f"probablement reformulee, a confirmer : question {a.get('question')} de {nom_prec} « {propre(a.get('intitule'))[:90]} » ({preuve})"
+    for b in nouvelles:
+        if b["id"] not in faits:
             cle = cle_texte(b.get("intitule"))
             long = difflib.SequenceMatcher(None, corpus, cle, autojunk=False).find_longest_match(0, len(corpus), 0, len(cle)).size if cle else 0
             if len(cle) >= 15 and cle in corpus:

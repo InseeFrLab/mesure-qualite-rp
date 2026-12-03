@@ -180,20 +180,34 @@ def mesurer_logement(gabarit: dict, page_vierge: np.ndarray, images: list[np.nda
         return round(sum(x) / len(x), 4) if x else None
     questions = {nom(g): {"repondue": taux(rep[g]), "une_seule_case": taux(une[g])} for g in sorted(groupes)}
     toutes = [x for g in une for x in une[g]]
+    # la question « annee » : 4 cases de chiffres et aucune case a cocher (annee d'emmenagement), ou qu'elle soit numerotee
+    avec_cases = {g[0] for g in groupes}
+    annees = [nom(g) + "_CHIFFRES" for g, cs in sorted(chiffres.items()) if len(cs) == 4 and g[0] not in avec_cases]
     return {"pages": len(images), "score_median": round(statistics.median(scores), 3) if scores else 0,
             "questions": questions, "chiffres": {nom(g) + "_CHIFFRES": taux(x) for g, x in sorted(rempli.items())},
-            "une_seule_case": taux(toutes)}
+            "une_seule_case": taux(toutes), "premiere_question": min(questions) if questions else None, "annees": annees}
 
 
 def juger_logement(mes: dict, seuils: dict | None = None) -> dict[str, bool]:
     s = {**SEUILS_LOGEMENT, **(seuils or {})}
-    q1 = (mes["questions"].get("Q01") or {}).get("repondue") or 0
-    annee = mes["chiffres"].get("Q08_CHIFFRES") or 0
+    premiere = mes.get("premiere_question") or "Q01"
+    q1 = (mes["questions"].get(premiere) or {}).get("repondue") or 0
+    nom_annee, annee = question_annee(mes)
     return {
         f"logement : page recalee (score median >= {s['score_recalage_min']})": mes["score_median"] >= s["score_recalage_min"],
         f"logement : au moins {s['pages_min']} pages mesurees": mes["pages"] >= s["pages_min"],
         f"logement : une seule case cochee par question repondue >= {s['une_seule_case_min']:.0%}":
             (mes["une_seule_case"] or 0) >= s["une_seule_case_min"],
-        f"logement : Q1 (type de logement) repondue >= {s['q1_repondue_min']:.0%}": q1 >= s["q1_repondue_min"],
-        f"logement : Q8 (annee d'emmenagement) remplie >= {s['annee_emmenagement_min']:.0%}": annee >= s["annee_emmenagement_min"],
+        f"logement : Q{int(premiere[1:])} (type de logement) repondue >= {s['q1_repondue_min']:.0%}": q1 >= s["q1_repondue_min"],
+        f"logement : {nom_annee} (annee d'emmenagement) remplie >= {s['annee_emmenagement_min']:.0%}": annee >= s["annee_emmenagement_min"],
     }
+
+
+def question_annee(mes: dict) -> tuple[str, float]:
+    """La question « annee » de la page logement et sa part de pages remplies : ("Q8", 0.93).
+    Trouvee par sa forme (4 cases de chiffres, pas de case a cocher), pas par son numero : il change d'une annee a l'autre."""
+    noms = mes.get("annees") or [k for k in mes["chiffres"] if k == "Q08_CHIFFRES"]      # mesures anciennes : Q08
+    if not noms:
+        return "aucune question", 0.0
+    k = max(noms, key=lambda n: mes["chiffres"].get(n) or 0)
+    return f"Q{int(k[1:3])}", mes["chiffres"].get(k) or 0
