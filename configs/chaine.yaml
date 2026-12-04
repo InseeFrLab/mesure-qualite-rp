@@ -127,6 +127,13 @@ consignes:
     communes: communes2026_geo2025.txt      # collecte 2026
     pays: pays.txt
     groupes: {naissance: [COMMUNE, DEPARTEMENT, PAYS]}
+    villages:                               # consignes, « algorithme Mayotte » : le village ecrit -> sa commune
+      table: Villages_Mayotte.ods           # table officielle de passage villages / communes (dans dictionnaires)
+      departement: "976"
+      pays: MAYOTTE
+      unites: ["976"]                       # debut des unites (9761, 9762...) ou la regle vaut aussi quand rien n'est ecrit
+      caracteres: 2                         # village mal orthographie : 1 lettre d'ecart jusqu'a 5 lettres, 2 au-dela
+      groupes: {naissance: [COMMUNE, DEPARTEMENT, PAYS]}
     commune_proche:                         # C13 : commune lue absente du departement ecrit -> la plus proche, si elle est seule
       caracteres: 2                         # ecart maximal (12 lots : commune de naissance 68,7 % -> 79,1 %, 30 abimees sur 1 393)
       groupes: {naissance: [COMMUNE, DEPARTEMENT]}

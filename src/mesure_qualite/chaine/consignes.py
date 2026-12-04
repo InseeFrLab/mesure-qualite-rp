@@ -509,6 +509,120 @@ def rapprocher_communes(t: pd.DataFrame, groupes: dict, par_dep: dict, maxi: int
     return t, dict(comptes)
 
 
+# --- villages -> communes (consignes de saisie, « algorithme Mayotte ») ----------------------------------------------
+_ODS_T, _ODS_X = "{urn:oasis:names:tc:opendocument:xmlns:table:1.0}", "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
+
+
+def lignes_ods(octets: bytes) -> list[list[str]]:
+    """Les lignes non vides de la feuille la plus large d'un classeur .ods (lu sans bibliotheque supplementaire)."""
+    import xml.etree.ElementTree as ET
+
+    racine = ET.fromstring(zipfile.ZipFile(io.BytesIO(octets)).read("content.xml"))
+    feuilles = []
+    for feuille in racine.iter(_ODS_T + "table"):
+        lignes = []
+        for r in feuille.iter(_ODS_T + "table-row"):
+            cases = []
+            for c in r.findall(_ODS_T + "table-cell"):
+                texte = " ".join("".join(p.itertext()) for p in c.iter(_ODS_X + "p")).strip()
+                cases += [texte] * min(int(c.get(_ODS_T + "number-columns-repeated", 1)), 30)
+            while cases and not cases[-1]:
+                cases.pop()
+            if cases:
+                lignes.append(cases)
+        feuilles.append(lignes)
+    return max(feuilles, key=lambda f: max((len(x) for x in f), default=0), default=[])
+
+
+def cle_village(s) -> str:
+    """Forme de comparaison d'un nom de village : celle des dictionnaires, sans les espaces (M'TSAMOUDOU = MTSAMOUDOU)."""
+    return cle_lieu(s).replace(" ", "")
+
+
+def table_villages(lignes: list[list[str]]) -> dict[str, str]:
+    """Table officielle de passage -> {cle d'un village, d'une de ses variantes ou d'une commune : COMMUNE}.
+    Colonnes attendues : COMMUNE (ecrite sur la premiere ligne de chaque commune), puis une ou plusieurs colonnes
+    « Libelle village ... » (plusieurs orthographes separees par une virgule, « ou », / ou ;)."""
+    debut = next((i for i, x in enumerate(lignes) if x and x[0].strip().upper() == "COMMUNE"), None)
+    if debut is None:
+        raise SystemExit("[consignes] table des villages : pas de ligne d'en-tete commencant par COMMUNE")
+    entete = [x.lower() for x in lignes[debut]]
+    colonnes = [i for i, x in enumerate(entete) if x.startswith("libell")]
+    table, commune = {}, ""
+    for x in lignes[debut + 1:]:
+        x = x + [""] * (len(entete) - len(x))
+        commune = x[0].strip().upper() or commune
+        if not commune:
+            continue
+        table.setdefault(cle_village(commune), commune)
+        for i in colonnes:
+            for nom in re.split(r"\s*(?:,|;|/|\bou\b)\s*", x[i]):
+                if cle_village(nom):
+                    table.setdefault(cle_village(nom), commune)
+    return table
+
+
+def commune_du_village(commune, dep, pays, table: dict, sans_mention: bool, departement: str = "976", nom_pays: str = "MAYOTTE",
+                       maxi: int = 2) -> str | None:
+    """La commune a ecrire a la place du village lu, ou None si la regle ne s'applique pas.
+    S'applique si le departement ecrit est `departement`, ou si le pays ecrit est `nom_pays`, ou encore, quand
+    sans_mention est vrai (bulletin d'une unite du territoire), si ni departement ni pays ne sont ecrits.
+    Le village est cherche tel quel dans la table, sinon a 1 caractere pres (jusqu'a 5 lettres) ou `maxi` caracteres
+    (au-dela), seulement si une seule commune est possible a cette distance."""
+    k = cle_village(commune)
+    if not k:
+        return None
+    if not (cle_dep(dep) == departement or nom_pays in cle_village(pays) or (sans_mention and _vide(dep) and _vide(pays))):
+        return None
+    if k in table:
+        return table[k]
+    if len(k) < 4:
+        return None
+    tolere, par_ecart = (min(1, maxi) if len(k) <= 5 else maxi), defaultdict(set)
+    for c, nom in table.items():
+        e = ecart(k, c, tolere)
+        if e <= tolere:
+            par_ecart[e].add(nom)
+    if not par_ecart:
+        return None
+    proches = par_ecart[min(par_ecart)]
+    return next(iter(proches)) if len(proches) == 1 else None
+
+
+def villages_vers_communes(t: pd.DataFrame, groupes: dict, table: dict, unites: set, departement: str = "976",
+                           nom_pays: str = "MAYOTTE", maxi: int = 2) -> tuple[pd.DataFrame, dict]:
+    """t : cle, sujet, champ, lu (+ corrige). groupes : sujet -> (champ commune, champ departement, champ pays).
+    Remplace le village lu par sa commune (commune_du_village). L'unite du bulletin est le debut de sa cle
+    (« 9761_5300000184 » -> 9761) ; sans_mention vaut pour les unites qui commencent par un des debuts de `unites`
+    (« 976 » : 9761, 9762...).
+    Le departement n'est ecrit que s'il est vide ET que le pays ecrit est `nom_pays` : mesure sur LS01 et LS02, c'est
+    ce que fait la saisie (l'ecrire des que rien n'est ecrit abime une centaine de departements par lot)."""
+    t = t.copy()
+    comptes = defaultdict(int)
+    for nom_sujet, champs in groupes.items():
+        cc, dc, pc = champs[0], champs[1], champs[2]
+        sous = t[t.sujet == nom_sujet]
+        ou = {(k, ch): i for i, k, ch in zip(sous.index, sous.cle, sous.champ)}
+        for k in sous.cle.unique():
+            ic, idep, ip = ou.get((k, cc)), ou.get((k, dc)), ou.get((k, pc))
+            if ic is None:
+                continue
+            dep = t.at[idep, "lu"] if idep is not None else ""
+            pays = t.at[ip, "lu"] if ip is not None else ""
+            nouveau = commune_du_village(t.at[ic, "lu"], dep, pays, table, str(k).split("_")[0].startswith(tuple(unites)), departement, nom_pays, maxi)
+            if not nouveau:
+                continue
+            if cle_village(nouveau) != cle_village(t.at[ic, "lu"]):
+                t.at[ic, "lu"] = nouveau
+                if "corrige" in t.columns:
+                    t.at[ic, "corrige"] = True
+                comptes[f"{nom_sujet}.{cc}"] += 1
+            if idep is not None and _vide(dep) and nom_pays in cle_village(pays):
+                t.at[idep, "lu"] = departement
+                comptes[f"{nom_sujet}.{dc}"] += 1
+    return t, dict(comptes)
+
+
 class Consignes(Etape):
     nom = "consignes"
 
@@ -561,6 +675,18 @@ class Consignes(Etape):
             t["lu_consigne"] = t["lu"].fillna("")
             comptes["lieux"] = nl
             print(f"[consignes] lieux remis dans leur champ (C11, CP17) : {nl}")
+            vl = lx.get("villages")
+            if vl:                                  # « algorithme Mayotte » : le village ecrit -> sa commune (table officielle)
+                chemin_table = self.chemin(f"{dossier}/{vl['table']}")
+                if not self.fs.exists(chemin_table):
+                    raise SystemExit(f"[consignes] table des villages absente : {chemin_table}\n"
+                                     f"  -> la deposer, ou retirer consignes.lieux.villages de configs/chaine.yaml")
+                table = table_villages(lignes_ods(self.fs.cat(chemin_table)))
+                t, nv = villages_vers_communes(t, {s: tuple(v) for s, v in vl["groupes"].items()}, table,
+                                               {str(u) for u in vl.get("unites") or []}, str(vl.get("departement", "976")),
+                                               str(vl.get("pays", "MAYOTTE")), int(vl.get("caracteres", 2)))
+                comptes["villages"] = nv
+                print(f"[consignes] villages remplaces par leur commune ({len(table)} noms dans la table) : {nv}")
             cp = lx.get("commune_proche")
             if cp:                                  # C13 : la commune la plus proche, dans le departement ecrit
                 par_dep = communes_par_departement(self.fs.cat(self.chemin(f"{dossier}/{lx['communes']}")))
