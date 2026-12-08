@@ -1,0 +1,435 @@
+---
+title: "PMQ par IA"
+subtitle: "produire le Fiqual automatiquement — présentation à l'équipe RP, 17/12/2026"
+author: ""
+date: "2026-12-17"
+lang: fr
+format:
+  insee-clair-revealjs:
+    css: point_etape_insee.css
+    scrollable: true
+    footer: ""
+    include-in-header:
+      text: |
+        <style>.reveal .slides section.smaller table { font-size: 1.05em; }</style>
+# NE PAS PUBLIER sur GitHub ni sur le site : ce document contient des taux de la saisie du PMQ.
+---
+
+# Pourquoi ce projet
+
+## Le contexte
+
+- **Défection du prestataire** en cours d'année 2026
+- **Pas de prestation possible en 2027**
+- → Expérimentation de l'IA pour produire le fichier **Fiqual**
+- → Avec une utilisation possible **dès 2027**
+
+## Les objectifs {.smaller}
+
+| Objectif | Ce qui y répond aujourd'hui |
+|---|---|
+| Construire le Fiqual à partir des images d'un lot | la chaîne tourne de bout en bout : **12 lots**, bulletins et feuilles de logement |
+| Une qualité similaire à celle du PMQ 2026 | atteinte sur les **cases** ; pas encore sur l'**écriture manuscrite** |
+| Maintenable facilement : forme du bulletin, questionnaire | le **formulaire vierge** de l'année est la seule source ; essai réussi sur les formulaires 2027 |
+| Exécutable facilement : planification, supervision, journaux | **Argo Workflows** sur LS3 : un lot = un traitement, reprise automatique |
+| Économe en calcul | découpe, cases et consignes de saisie **sans modèle d'IA** ; le modèle ne lit que l'écriture |
+
+::: notes
+Fil rouge de la présentation : on revient sur ces cinq objectifs à la fin, avec ce qui est atteint et ce qui ne l'est pas.
+:::
+
+# Le pipeline en 4 étapes
+
+## Vue d'ensemble
+
+{{< include ../_includes/pipeline.html >}}
+
+::: {.etats}
+<div><span class="etat fait">1. découper le questionnaire</span></div>
+<div><span class="etat fait">2. lire : cases à cocher, puis manuscrit</span></div>
+<div><span class="etat test">3. appliquer les consignes de saisie</span></div>
+<div><span class="etat fait">4. constituer le Fiqual</span></div>
+:::
+
+# Étape 1 : découper le questionnaire
+
+## Pourquoi découper {.smaller}
+
+On ne donne jamais une page entière au modèle. On lui donne **un petit morceau du formulaire** :
+
+- **une question du formulaire** (exemple : « Type de logement » et ses six cases) ;
+- ou **une ligne du tableau des habitants** (une personne : nom, prénom, sexe, année).
+
+Avec chaque morceau, **une instruction précise** : « quelle case est cochée ? », « quel nom est écrit ? ».
+
+- **L'écriture reste lisible** : un modèle réduit les grandes images
+- **On ne lit pas le vide** : une ligne de personne sans écriture n'est pas envoyée au modèle
+- **Chaque réponse est traçable** : une valeur renvoie à l'image exacte qui a été lue
+
+## La méthode : le formulaire vierge comme plan {.smaller}
+
+::: {.columns}
+::: {.column width="52%"}
+![](images_poc/gabarit_logement.png)
+:::
+::: {.column width="48%"}
+1. On lit le **PDF vierge** : son dessin et son texte imprimé
+2. Les **cases** sont les petites zones blanches fermées
+3. Chaque case est **nommée** par le texte autour d'elle : numéro de question au-dessus, code à droite
+4. Le résultat est le **gabarit** : le plan du formulaire
+
+Ici, la feuille de logement 2026 : **13 questions, 56 cases**, trouvées sans rien écrire à la main.
+
+**Aucun modèle d'IA** à cette étape : des règles, donc le même PDF donne toujours le même plan.
+:::
+:::
+
+::: notes
+Les images de cette présentation sont faites sur le formulaire vierge, qui est public. En rouge les cases trouvées, en bleu le cadre de chaque question. Technique : seuillage et composantes connexes (OpenCV), couche texte du PDF (pas de reconnaissance de caractères).
+:::
+
+## Recaler chaque feuille sur le plan {.smaller}
+
+Un scan n'est jamais posé exactement comme le vierge. On mesure le déplacement, puis on le défait.
+
+![](images_poc/avant_recalage.png){width=54%}
+
+![](images_poc/apres_recalage.png){width=54%}
+
+- En haut : le formulaire vierge et la même feuille, **décalée et un peu tournée** comme le fait un scanner. Tout est dédoublé
+- En bas, **après recalage** : les traits se confondent
+- **Bulletin** : décalage, rotation et taille corrigés ; **feuille de logement** : décalage
+- Un recalage raté n'est **jamais silencieux** : la page est signalée
+
+::: notes
+Bulletin : points d'intérêt ORB et RANSAC. Feuille de logement : corrélation croisée normalisée.
+:::
+
+## Ce qu'on donne à lire {.smaller}
+
+::: {.columns}
+::: {.column width="50%"}
+![](images_poc/decoupe_Q01.png)
+:::
+::: {.column width="50%"}
+![](images_poc/decoupe_N01.png)
+:::
+:::
+
+- Une découpe par **question** : le titre, les libellés et les codes imprimés restent dans l'image, le modèle les lit
+- Une découpe par **personne**, avec l'en-tête des colonnes collé au-dessus
+- Une découpe **serrée** sur le nom et le prénom : l'écriture garde sa taille
+
+## Comment on change le masque chaque année {.smaller}
+
+**On dépose le PDF vierge de l'année. C'est tout.**
+
+| Situation | Ce que fait la chaîne |
+|---|---|
+| Formulaire inchangé | elle le reconnaît à son empreinte et réutilise le plan validé |
+| Formulaire modifié | elle refabrique le plan, le **vérifie sur les images du lot**, puis s'en sert |
+| Un formulaire de plus | tous les PDF déposés pour l'année sont pris |
+| PDF de l'année absent | celui de l'année précédente est utilisé, et c'est écrit dans le journal |
+| Un contrôle échoue | le plan est refusé ; aucun fichier faux n'est produit en silence |
+
+**Essai sur les trois feuilles de logement 2027** (refonte complète) : 14, 16 et 16 questions trouvées, tableaux de personnes compris, **sans modifier les règles**.
+
+::: notes
+La feuille de logement 2027 : trois formulaires au lieu de deux, questions nouvelles, questions supprimées, tout renuméroté. Limites : aucun lot 2027 scanné n'existe encore ; le bulletin individuel 2027 n'a pas encore été essayé.
+:::
+
+# Étape 2.1 : lire les cases à cocher
+
+## Densité d'encre ou modèle ? {.smaller}
+
+Deux moyens de lire une case : **mesurer l'encre** dans la case, sans aucun modèle, ou **demander au modèle**.
+
+Les 16 questions à cases du bulletin, mêmes bulletins de test, 822 réponses :
+
+| Méthode | Concordance avec la saisie |
+|---|---|
+| densité d'encre, sans modèle | 95,7 % |
+| gemma4 seul | 96,1 % |
+| qwen3 seul | 97,8 % |
+
+- Tous sont proches. La densité est **instantanée** et ne demande aucun modèle
+- Sa limite : **deux ou trois cases marquées** (rature, double coche)
+
+::: notes
+Source : expérience fiqual-banc-essai, essais bi-cases-densite-RG25 et bi-modeles-internes-RG25. Moyennes pondérées par le nombre de réponses, à 0,1 point près. À dire à l'oral (la rature) : une case vide a au plus 4 à 5 % d'encre, une case cochée 12 à 40 % ; si une case est trois fois plus encrée que l'autre, on la garde ; sinon la consigne de saisie s'applique.
+:::
+
+## Où mettre la règle : dans le code {.smaller}
+
+Premier essai, avec un **petit modèle**, sur une question :
+
+| Façon de faire | Justes |
+|---|---|
+| le modèle **décrit** les cases, la règle est **en code** | 82,5 % |
+| la règle est **donnée au modèle** | 55,8 % |
+
+→ Un modèle décrit bien ce qu'il voit ; il applique mal une règle. **La règle doit être en code** : c'est ce qui justifie l'étape « consignes de saisie », séparée de la lecture.
+
+::: notes
+Essai du 24/09/2026, qwen3-vl 4B, question « type de logement », 120 pages. Ce petit modèle ne sert ici qu'à la leçon sur la méthode ; les niveaux réels sont ceux de la diapositive précédente.
+:::
+
+## Généralisation et vraies données {.smaller}
+
+Sur les bulletins de test :
+
+- les résultats tiennent l'année suivante, **avec le masque de 2025**
+- la plupart des questions sont entre 97 et 100 %
+
+Sur les vraies données de LS3, **12 lots** de feuilles de logement, 161 100 cases :
+
+| | DOM | Métropole |
+|---|---|---|
+| cases du logement, concordance avec la saisie | 97,0 % | **98,1 %** |
+
+- Dix lots de métropole entre 97,8 % et 98,4 % : le niveau est établi
+
+# Étape 2.2 : lire le manuscrit
+
+## Découper serré pour lire l'écriture {.smaller}
+
+![](images_poc/ligne_ou_serree.png){width=58%}
+
+- Les cases et les chiffres se lisent sur la **ligne entière**
+- Le nom et le prénom se lisent sur une **découpe serrée** : l'écriture est trois fois plus grande
+
+## Les modèles tels quels {.smaller}
+
+Noms et prénoms, bulletins de test (RG25), référence arbitrée par le SeRN :
+
+| Lecteur | Noms et prénoms justes | Remarque |
+|---|---|---|
+| saisie du PMQ | **98,7 %** | la référence à atteindre |
+| gemma4, modèle interne | 88,7 % | disponible à l'Insee |
+| OCR spécialisé pris tel quel (TrOCR français) | 28 % | n'a jamais vu cette écriture |
+
+→ Tels quels, les modèles internes sont dix points sous la saisie. D'où l'idée de les **entraîner sur nos données**.
+
+## Un OCR entraîné chez nous, sur LS3 {.smaller}
+
+Jeu de 90 538 lignes : LS1 à LS10 pour l'entraînement, LS11 pour la validation, **LS12 pour le test**.
+
+| Lecteur, nom du bulletin, LS12 | Noms justes |
+|---|---|
+| saisie du PMQ | 93,0 % |
+| TrOCR ajusté sur nos lignes (GPU de LS3) | 92,6 % |
+| gemma4, lecteur de la chaîne | au moins 83,8 % |
+| notre petit modèle, 4,5 M de paramètres, sur processeur | au moins 79,1 % |
+
+- Mesure **à l'image**, sur un lot qu'aucun modèle n'a vu : 1 033 noms lisibles
+- Les chiffres (jour, mois, année) : environ 97 %
+- Un modèle ajusté sur nos lignes rejoint la saisie sur les noms
+- Nous sommes en phase de test : le choix du lecteur reste à faire
+
+::: notes
+Ce n'est pas la même mesure que la diapositive précédente : autres bulletins, nom seul, vérité établie à l'image par un seul lecteur. « Au moins » : 109 lectures de gemma4 et 140 du petit modèle, différentes de toutes les autres, n'ont pas été vérifiées à l'image. Sur un lot vu à l'entraînement, TrOCR affiche 99,3 % sur la commune contre 78,4 % sur LS12 : on ne mesure jamais sur un lot d'entraînement.
+:::
+
+## Quand deux lecteurs sont d'accord {.smaller}
+
+- TrOCR et gemma4 lisent **le même nom dans 71 % des cas** ; ils ont alors raison à **98,8 %**
+- gemma4 se trompe **indépendamment** de TrOCR
+
+**Règle proposée** : deux lecteurs d'accord → accepté.
+
+# Étape 3 : appliquer les consignes
+
+## Le modèle lit ce qui est écrit, le PMQ saisit ce que demandent les consignes {.smaller}
+
+| Consigne de saisie | Exemple | Effet mesuré |
+|---|---|---|
+| **Le sexe** : aucune case ou deux cases cochées → déduit du prénom, si ce prénom est porté à 95 % ou plus par un seul sexe | | de 86,4 % à **98,2 %** |
+| **Le lieu de naissance** | « pays : GUADELOUPE » → pays et département 971 ; « commune : MAROC » → pays MAROC | jusqu'à **+ 8 points** sur le pays (LS01, LS02), aucune perte |
+| **La commune la plus proche** dans le département écrit | une ou deux lettres d'écart, une seule commune possible | commune de naissance **70,0 % → 78,9 %** sur 12 lots |
+| **Le village à la place de la commune** (Mayotte) | avec la table officielle villages / communes | DOM : **52,4 % → 68,8 %** |
+
+- Chaque règle est **mesurée avant et après**, sur tous les lots, avant d'être activée
+
+::: notes
+Commune la plus proche : 1 350 valeurs modifiées, 1 263 corrigées, 29 abîmées au plus. Villages : 410 modifiées, 376 corrigées, 14 abîmées au plus ; la métropole reste inchangée. Ces deux règles sont mesurées et dans le code ; les Fiqual des 12 lots ne sont pas encore refaits avec elles.
+:::
+
+## Quand une consigne change {.smaller}
+
+Les consignes s'appliquent **après la lecture**, sans modèle : on les rejoue en quelques minutes par lot, **sans relire les images**.
+
+| Forme | Exemple | Pour la changer |
+|---|---|---|
+| **Une liste ou une table** | prénoms, communes, pays, villages de Mayotte | on dépose le nouveau fichier |
+| **Un réglage** | le seuil de 95 % pour déduire le sexe du prénom | une ligne du fichier de configuration |
+| **Une règle** | « prendre la commune la plus proche dans le département écrit » | à écrire en code, puis à mesurer sur tous les lots |
+
+- Une consigne d'un **genre nouveau** demande encore une intervention chaque année
+
+# Étape 4 : constituer le Fiqual
+
+## Du tableau des lectures au fichier {.smaller}
+
+::: {.stats}
+::: {.stat}
+<div class="n">12</div>
+<div class="l">lots traités</div>
+<div class="d">bulletins et feuilles de logement</div>
+:::
+::: {.stat}
+<div class="n">15 164</div>
+<div class="l">feuilles de logement</div>
+<div class="d">33 789 personnes, 48 402 lignes de Fiqual</div>
+:::
+::: {.stat}
+<div class="n">55</div>
+<div class="l">variables lues par bulletin</div>
+<div class="d">tout ce qui est écrit ou coché</div>
+:::
+:::
+
+- Une ligne par **logement**, une par **personne inscrite**, une par **bulletin individuel**, au format du Fiqual
+- **Bulletin individuel** : 55 variables lues
+- **Feuille de logement** : les 13 questions du logement, et 5 à 8 variables par personne inscrite
+- Non produits à ce stade : les **codes de lieux** (codification) et les colonnes de gestion
+- Un fichier par lot, puis un bilan sur tous les lots ; tout est rangé sur le stockage de LS3
+
+::: notes
+La ligne du bulletin a 76 colonnes : 55 réponses de la personne, toutes lues ; 3 d'identification, écrites ; 8 codes de lieux ajoutés après la saisie ; 10 colonnes de gestion dont le rôle n'est pas connu. Le dessin d'enregistrement du Fiqual n'a jamais été reçu : la place des colonnes 2026 a été retrouvée par comparaison avec le Fiqual reçu.
+:::
+
+# La chaîne sur LS3 : démo Argo Workflows
+
+## La chaîne sur LS3 {.smaller}
+
+- **Argo Workflows** : l'outil qui lance les étapes dans l'ordre, pour chaque lot, sans intervention
+- **Une étape = une commande** : ingestion → découpe → lecture → consignes → Fiqual → évaluation
+- Une étape déjà faite **n'est pas refaite** ; en cas d'échec, elle est **relancée automatiquement**
+- **Production et évaluation séparées** : le Fiqual reçu ne sert qu'à mesurer
+- **12 lots traités** ; 146 heures de lecture pour les feuilles de logement
+
+→ **Démonstration**
+
+::: notes
+Déroulé de la démo (environ 5 minutes), à garder à côté de soi. 0:00 la liste des lots : « chaque ligne est un lot ». 0:45 un lot terminé, ouvert : les étapes dans l'ordre, tout est vert. 2:00 une étape relancée après un échec. 3:00 le journal d'une étape. 4:00 le fichier produit et son bilan, dans le stockage. 5:00 retour aux diapositives. À vérifier avant : que la page Argo garde l'historique ; sinon relancer un petit lot la veille.
+:::
+
+# Les résultats sur les vraies données
+
+## Comment on mesure {.smaller}
+
+| Cas | Situation | Référence |
+|---|---|---|
+| A | les deux saisies sont d'accord | la valeur du Fiqual |
+| B | divergence arbitrée | la valeur arbitrée |
+| C | divergence non arbitrée | champ exclu de la mesure |
+
+- On mesure une **concordance avec la saisie**
+- C'est un **minimum** : quand la chaîne et la saisie diffèrent, c'est parfois la saisie qui se trompe
+- Métropole et DOM (LS01, LS02) sont toujours présentés **à part**
+
+## Les résultats sur les 12 lots {.smaller}
+
+| Ce que la chaîne lit | Métropole | DOM |
+|---|---|---|
+| les cases à cocher | **98,1 %** | 97,0 % |
+| l'année de naissance | 96,0 % | 92,9 % |
+| le sexe | 95,9 % | 91,0 % |
+| le prénom | 85,3 % | 71,0 % |
+| le nom | 74,9 % | 72,6 % |
+| la commune de naissance, avec les règles de saisie | 82,5 % | 68,8 % |
+| **tous les champs du bulletin** | **95,5 %** | **94,0 %** |
+
+- **Cases et chiffres** : au niveau de la saisie
+- **Écriture** : en progression
+
+::: notes
+Concordance avec la saisie, donc un minimum. Le prénom et le nom sont écrits deux fois, dans le tableau des habitants et sur le bulletin : le chiffre est la moyenne des deux mesures (prénom 86,4 et 84,2 en métropole, 70,7 et 71,3 dans les DOM ; nom 76,8 et 73,0 en métropole, 71,8 et 73,4 dans les DOM). La ligne « tous les champs du bulletin » et les mesures du nom et du prénom sur le bulletin en métropole viennent du bilan du 30/11 sur LS03 à LS09 : à remplacer par le bilan des dix lots de métropole. En réserve : lien conjoint 95,7 % / 90,0 % ; nationalité écrite 88,4 % / 69,5 % ; commune avant les règles 73,3 % / 52,4 %.
+:::
+
+# Les erreurs et les cas difficiles
+
+## Où sont les écarts sur le nom {.smaller}
+
+Nom du bulletin, lot LS12 : concordance avec la saisie, avant vérification à l'image.
+
+| Type de nom | Concordance avec la saisie |
+|---|---|
+| un seul mot | 83,2 % |
+| plusieurs mots | 55,1 % |
+| 13 lettres ou plus | 50,0 % |
+
+- Les noms en plusieurs mots : un quart des noms, près de la moitié des écarts
+- Un écart sur deux tient à **une seule lettre** : M / H, N / M, U / V
+
+::: notes
+Ces chiffres sont des concordances avec la saisie sur les 1 170 noms du lot (76,7 % au total), pas des noms vérifiés à l'image (92,6 % sur les noms lisibles). Un nom n'est compté concordant que si toutes ses lettres le sont. Si on voit une lettre coupée sur un exemple : la marge de certaines découpes est un peu juste, c'est un réglage de quelques pixels, corrigé avant le prochain entraînement ; la position de la découpe est bonne.
+:::
+
+## Les cas difficiles, à voir sur LS3 {.smaller}
+
+Les images de formulaires remplis sont des **données personnelles** : elles ne figurent pas dans ce document. Elles se consultent sur LS3.
+
+| Cas | Ce qu'on y voit |
+|---|---|
+| La rature, la double coche | deux cases marquées, une case barrée |
+| Le nom en plusieurs mots, le nom long | lecture tronquée ou mots collés |
+| Le village à la place de la commune | ce qui est écrit, ce qui est saisi |
+| L'écart entre la chaîne et la saisie | l'image, la lecture, la valeur du Fiqual |
+
+::: notes
+Les exemples se montrent en direct : le carnet d'exemples sur LS3 est à ouvrir avant la réunion, dans un onglet, déjà exécuté. Ne pas faire de capture d'écran ; effacer les sorties après la réunion.
+:::
+
+## Retour sur les objectifs {.smaller}
+
+| Objectif | Où on en est |
+|---|---|
+| Construire le Fiqual à partir des images | **fait** : 12 lots, bulletins et feuilles de logement |
+| Qualité similaire au PMQ | **cases : oui** (98 %) ; **manuscrit : pas encore** |
+| Maintenable | **oui pour la forme** : le PDF de l'année suffit ; **les consignes nouvelles : en cours** |
+| Exécutable | **oui** : Argo, reprise automatique |
+| Économe en calcul | découpe, cases et consignes de saisie **sans modèle d'IA** |
+
+# La suite
+
+## Prochaines étapes {.smaller}
+
+1. **Finaliser les règles de saisie**
+2. **Analyser les erreurs, et les requalifier** : à l'image, dire pour chaque écart qui a raison, la chaîne ou la saisie
+3. **Refaire les Fiqual** des 12 lots avec les règles de la commune
+4. **Entraîner d'autres modèles** de lecture
+5. **Choisir le lecteur** de l'écriture
+6. Vérifier la prise en compte du **bulletin individuel 2027**, dès réception
+
+Les points 2 et 4 demandent les images : à faire avant le 31 décembre.
+
+## Ce dont nous avons besoin {.smaller}
+
+| Quoi | Pour quoi |
+|---|---|
+| Le bulletin individuel 2027, en PDF vierge | vérifier que la chaîne s'y adapte, comme pour la feuille de logement |
+| Le dessin d'enregistrement du Fiqual 2027 | placer les colonnes des nouveaux formulaires |
+| Un deuxième avis pour mesurer la qualité sur un échantillon, et qui tranche quand la chaîne et la saisie diffèrent | requalifier les écarts |
+| Le quota du service de modèles | la durée de traitement d'une campagne |
+
+# Questions et échanges
+
+# Ressources
+
+## Modèles utilisés {.smaller}
+
+| Modèles | Usage |
+|---|---|
+| **Modèles internes de l'Insee** : gemma4, qwen3 | en premier ; gemma4 est le lecteur de la chaîne |
+| **Modèles entraînés sur nos données**, sur LS3 : TrOCR ajusté, un petit modèle de lecture | lecture de l'écriture, en test |
+| **Modèles externes**, via Eden AI | quelques essais de comparaison au début, sur des bulletins de test uniquement |
+
+## Liens utiles
+
+::: {.liens}
+- {{< fa brands github >}} [[**Dépôt GitHub**](https://github.com/InseeFrLab/mesure-qualite-rp)<br>InseeFrLab/mesure-qualite-rp : code, notebooks, documentation (mise à jour en cours)]{.lien}
+- {{< fa chart-line >}} [[**MLflow du projet**](https://projet-mesure-qualite-rp-mlflow.user.lab.sspcloud.fr/)<br>les essais sur les bulletins de test : paramètres, métriques, fichiers de résultats]{.lien}
+- {{< fa cloud >}} [[**SSP Cloud**](https://datalab.sspcloud.fr/)<br>les essais sur les bulletins de test]{.lien}
+- {{< fa server >}} [**LS3**<br>la chaîne, Argo Workflows et les douze lots réels]{.lien}
+:::
