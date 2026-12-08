@@ -28,3 +28,8 @@
   categories: ["LS3", "chaîne", "OCR"]
   path: presentations/2026-11-23_point_etape_insee.html
 
+- title: "Présentation du POC à l'équipe RP, 17/12/2026"
+  description: "La chaîne complète en quatre étapes : découper le questionnaire, lire les cases et le manuscrit, appliquer les consignes de saisie, constituer le Fiqual. Résultats sur les douze lots, erreurs et suite."
+  date: "2026-12-17"
+  categories: ["POC", "chaîne", "LS3"]
+  path: presentations/2026-12-17_poc_equipe_rp_insee.html
