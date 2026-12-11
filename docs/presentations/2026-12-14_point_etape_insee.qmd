@@ -1,0 +1,344 @@
+---
+title: "PMQ par IA"
+subtitle: "point de suivi 14/12/2026"
+author: ""
+date: "2026-12-14"
+lang: fr
+format:
+  insee-clair-revealjs:
+    css: point_etape_insee.css
+    scrollable: true
+    footer: ""
+execute:
+  echo: false
+  warning: false
+jupyter: python3
+---
+
+# Où en est-on ?
+
+## Rappel de l'objectif
+
+Produire le Fiqual automatiquement, en faisant **au moins aussi bien que la saisie actuelle du PMQ**, en taux d'erreurs.
+
+## Où en est le pipeline
+
+{{< include ../_includes/pipeline.html >}}
+
+::: {.etats}
+<div><span class="etat fait">fait : les 12 lots, bulletins et feuilles de logement</span></div>
+<div><span class="etat fait">fait : trois lecteurs de l'écriture, entraînés et mesurés sur LS3</span></div>
+<div><span class="etat test">en cours : les consignes de saisie ; le choix du lecteur</span></div>
+<div><span class="etat afaire">à faire : Gaia</span></div>
+:::
+
+## Depuis le 23/11 : ce qui a avancé {.smaller}
+
+| Sujet | Où on en est |
+|---|---|
+| Les 12 lots | **fait** : 13 911 bulletins individuels et 15 164 feuilles de logement |
+| La feuille de logement | **fait** : découpe et lecture sur les 12 lots |
+| TrOCR ajusté sur le GPU de LS3 | **fait** : mesuré sur LS12 et LS02 |
+| Notre petit modèle, entraîné de zéro | **fait** : mesuré sur LS12 et LS02 |
+| Le test des lecteurs sur LS12 | **fait** : vérifié à l'image |
+| Les consignes de saisie | **commencé** : deux règles de plus sur la commune de naissance |
+| Gaia | **pas encore fait** |
+
+::: notes
+Le dernier point date du 23/11, il y a trois semaines.
+
+Les douze lots sont passés, pour les deux formulaires. Le gros du travail a porté sur l'écriture : on a entraîné nos propres lecteurs sur LS3.
+
+Les consignes et Gaia ne sont pas faits. Le dire tel quel.
+:::
+
+# Rappel : gemma4 sur les 12 lots
+
+## Les deux formulaires {.smaller}
+
+::: {.stats}
+::: {.stat}
+<div class="n">13 911</div>
+<div class="l">bulletins individuels</div>
+<div class="d">55 variables lues par bulletin</div>
+:::
+::: {.stat}
+<div class="n">15 164</div>
+<div class="l">feuilles de logement</div>
+<div class="d">33 789 personnes inscrites</div>
+:::
+::: {.stat}
+<div class="n">29 075</div>
+<div class="l">questionnaires au total</div>
+<div class="d">12 lots</div>
+:::
+:::
+
+| Concordance avec la saisie, sur les 12 lots | Métropole | DOM |
+|---|---|---|
+| **Bulletin individuel** : moyenne des 55 variables | **95,5 %** | **94,0 %** |
+| **Feuille de logement** : moyenne de tous les champs | **95,0 %** | **92,9 %** |
+
+- gemma4 n'est pas entraîné sur nos données : on peut le mesurer sur tous les lots
+- Métropole et DOM (LS01, LS02) sont présentés à part
+
+::: notes
+Avec gemma4, la chaîne a lu les douze lots : près de 14 000 bulletins et 15 000 feuilles de logement. Environ 95 % des valeurs sont les mêmes que dans la saisie.
+
+Source : MLflow, les essais de contrôle des douze lots.
+:::
+
+## Le bulletin individuel {.smaller}
+
+| gemma4, 12 lots, concordance avec la saisie | Métropole | DOM |
+|---|---|---|
+| **Les cases à cocher** (22 questions) | **de 93,5 à 99,4 %** | **de 83,6 à 99,7 %** |
+| commune de naissance | 73,3 % | 52,4 % |
+| nom | 73,6 % | 73,4 % |
+| prénom | 84,5 % | 71,3 % |
+| pays de naissance du parent 1 | 88,2 % | 82,6 % |
+| nom de la voie du lieu de travail | 88,2 % | 94,3 % |
+| nationalité | 88,3 % | 69,5 % |
+| pays de naissance du parent 2 | 90,0 % | 85,5 % |
+| profession (PROFA) | 90,3 % | 99,0 % |
+| nom de l'établissement | 90,4 % | 96,1 % |
+| commune du lieu de travail | 91,9 % | 96,5 % |
+| pays de naissance | 94,9 % | 76,3 % |
+| les 21 autres champs écrits (dates, départements, adresse) | de 94,1 à 99,8 % | de 89,1 à 99,9 % |
+
+::: notes
+Les cases sont presque toutes au-dessus de 97 %. La plus basse est le lieu d'études dans les DOM.
+
+Les champs écrits sont classés du plus bas au plus haut. Les trois premiers, commune de naissance, nom et prénom, sont ceux sur lesquels on travaille.
+
+La commune de naissance est donnée avant les deux règles de saisie de la diapositive 2.4.
+
+À vérifier : le classement cases / écriture pour GALI, INAT_DETAIL (comptés en cases), NATE_2 (compté en écriture) et VARDOMPART (laissé de côté).
+:::
+
+## La feuille de logement {.smaller}
+
+| gemma4, 12 lots, concordance avec la saisie | Métropole | DOM |
+|---|---|---|
+| **Logement : les cases à cocher** | **de 96,6 à 99,5 %** | **de 92,3 à 98,8 %** |
+| **Habitants : sexe et liens de parenté** | **de 82,7 à 96,7 %** | **de 81,9 à 100 %** |
+| habitants : nom | 76,8 % | 71,9 % |
+| habitants : prénom | 86,4 % | 70,7 % |
+| logement : réponse écrite de la question 2 | 92,9 % | 92,2 % |
+| logement : réponse écrite de la question 4 | 93,1 % | 89,4 % |
+| habitants : année de naissance | 96,0 % | 92,9 % |
+| logement : réponse écrite de la question 8 | 97,3 % | 91,9 % |
+
+::: notes
+Même image que sur le bulletin : les cases sont bonnes, le nom et le prénom sont les plus bas.
+
+Sur la feuille de logement, trois questions ont une réponse à écrire en plus des cases : les questions 2, 4 et 8.
+
+Dans les liens de parenté, le plus bas est « autre parent » (82,7 %). Les autres sont au-dessus de 94 % en métropole.
+:::
+
+## Consignes de saisie : deux règles de plus {.smaller}
+
+| Règle, mesurée avant et après sur les 12 lots | Effet sur la commune de naissance |
+|---|---|
+| **La commune la plus proche** dans le département écrit | 70,0 % → **78,9 %** |
+| **Le village remplacé par sa commune** (Mayotte) | DOM : 52,4 % → **68,8 %** ; métropole inchangée |
+
+- Les deux règles sont dans le code
+- Les autres consignes restent à faire, variable par variable
+
+::: notes
+Deux règles de plus, sur la commune de naissance. Neuf points gagnés au total, seize dans les DOM.
+
+Le reste des consignes n'est pas fait.
+:::
+
+# Lire l'écriture : nos entraînements sur LS3
+
+## Trois lecteurs en test {.smaller}
+
+| Lecteur | Ce que c'est | Entraîné sur nos données ? |
+|---|---|---|
+| **gemma4** | grand modèle interne de l'Insee ; il lit l'image et répond à une consigne | non, utilisé tel quel |
+| **TrOCR ajusté** | modèle fait pour lire des lignes manuscrites, ajusté sur nos lignes avec le GPU de LS3 | oui |
+| **Notre petit modèle** | OCR classique, 4,5 millions de paramètres, entraîné de zéro | oui, uniquement |
+
+- Les trois lisent les mêmes lignes et sont mesurés de la même façon
+- Le choix du lecteur n'est pas encore fait
+
+::: notes
+On compare trois lecteurs. gemma4 est un grand modèle généraliste, pris tel quel. TrOCR est un modèle spécialisé dans l'écriture, qu'on a ajusté sur nos lignes. Le troisième, on l'a construit et entraîné nous-mêmes.
+
+gemma4 sait un peu tout faire. Les deux autres ne savent que lire une ligne, mais ils l'ont appris sur nos formulaires.
+:::
+
+## Comment on entraîne {.smaller}
+
+::: {.stats}
+::: {.stat}
+<div class="n">113 958</div>
+<div class="l">lignes pour apprendre</div>
+<div class="d">bulletins et feuilles de logement, dix lots</div>
+:::
+::: {.stat}
+<div class="n">2</div>
+<div class="l">lots jamais vus</div>
+<div class="d">LS12 (métropole) et LS02 (DOM)</div>
+:::
+::: {.stat}
+<div class="n">3 h</div>
+<div class="l">par entraînement</div>
+<div class="d">sur le GPU de LS3</div>
+:::
+:::
+
+- Un modèle qu'on entraîne peut retenir ce qu'il a vu : on le mesure sur des lots **qu'il n'a jamais vus**
+- LS12 et LS02 sont retirés de l'entraînement ; LS11 sert au réglage
+
+::: notes
+Un modèle qu'on entraîne peut apprendre par cœur. Pour le vérifier, on met de côté deux lots entiers, un de métropole et un des DOM. Il ne les voit jamais, et c'est sur eux qu'on le mesure.
+
+À vérifier : le nombre de lignes (113 958).
+:::
+
+## TrOCR ajusté sur nos lignes {.smaller}
+
+Lignes entièrement justes : **48,1 %** tel quel, **83,9 %** une fois ajusté.
+
+| Sur LS12 et LS02, concordance avec la saisie | LS12, métropole | LS02, DOM |
+|---|---|---|
+| Bulletin : nom | 75,1 % | **87,1 %** |
+| Bulletin : prénom | **89,0 %** | 84,2 % |
+| Feuille de logement : nom | 79,2 % | 84,3 % |
+| Feuille de logement : prénom | 86,9 % | 82,5 % |
+
+- Pris tel quel, aucun modèle public ne lit nos formulaires
+- Une fois ajusté, il tient son niveau sur les deux formulaires, en métropole comme dans les DOM
+
+::: notes
+Le même modèle passe de 48 % à 84 % de lignes entièrement justes quand on l'ajuste sur nos lignes.
+
+48,1 % : tel quel, sur LS12. 83,9 % : sur LS11, le lot de réglage.
+:::
+
+## Notre petit modèle, entraîné de zéro {.smaller}
+
+Bulletin, lignes entièrement justes :
+
+| Champ | Au 23/11, sur LS11 | LS12, métropole | LS02, DOM |
+|---|---|---|---|
+| jour de naissance | 97,0 % | 98,8 % | 98,0 % |
+| mois de naissance | 97,5 % | 98,6 % | 98,8 % |
+| année de naissance | 96,5 % | 96,7 % | 97,3 % |
+| département de naissance | 91,9 % | 89,9 % | 86,6 % |
+| prénom | 58,0 % | **75,9 %** | 76,4 % |
+| nom | 60,0 % | **67,8 %** | 77,9 % |
+| commune de naissance | 39,1 % | **60,0 %** | 69,3 % |
+
+- Les chiffres : il lit aussi bien que gemma4
+- Depuis le 23/11 : plus de lignes pour apprendre (celles des feuilles de logement) et un apprentissage plus long, sur le GPU
+
+::: notes
+Ce modèle, on l'a construit et entraîné nous-mêmes. Sur les chiffres, il fait aussi bien que gemma4.
+
+Ce qui a changé depuis le 23/11 : on lui a donné plus d'exemples, 114 000 lignes au lieu de 75 000, avec les noms et prénoms des feuilles de logement. Et on l'a laissé apprendre plus longtemps, 50 passages au lieu de 13, grâce au GPU.
+
+Attention : la colonne du 23/11 est mesurée sur LS11, les deux autres sur LS12 et LS02. Ce ne sont pas les mêmes lots.
+:::
+
+## Les trois lecteurs sur LS12 et LS02 {.smaller}
+
+Deux lots jamais vus à l'entraînement. Bulletin individuel, concordance avec la saisie.
+
+| | LS12, métropole | LS02, DOM |
+|---|---|---|
+| **Nom** : gemma4 | 74,6 % | 71,8 % |
+| **Nom** : TrOCR ajusté | **75,1 %** | **87,1 %** |
+| **Nom** : notre petit modèle | 67,8 % | 77,9 % |
+| **Prénom** : gemma4 | 85,2 % | 70,4 % |
+| **Prénom** : TrOCR ajusté | **89,0 %** | **84,2 %** |
+| **Prénom** : notre petit modèle | 75,9 % | 76,4 % |
+
+- Dans les DOM, nos deux modèles entraînés lisent mieux que gemma4
+- En métropole, TrOCR ajusté fait jeu égal avec gemma4 sur le nom, et mieux sur le prénom
+
+::: notes
+En métropole, TrOCR ajusté est au niveau de gemma4 sur le nom, et devant sur le prénom.
+
+Dans les DOM, c'était le point faible. TrOCR ajusté lit le nom à 87 % contre 72 % pour gemma4, et le prénom à 84 % contre 70 %.
+
+gemma4 n'est pas entraîné : ses chiffres viennent de la chaîne. Ceux de TrOCR et du petit modèle viennent de la mesure faite à la fin de l'entraînement. Les deux mesures sont très proches, pas strictement identiques.
+:::
+
+## Vérifié à l'image, sur LS12 {.smaller}
+
+Nom du bulletin : 1 033 noms lisibles, vérifiés un par un à l'image.
+
+| Lecteur | Noms justes |
+|---|---|
+| TrOCR ajusté sur nos lignes | **92,6 %** |
+| gemma4, lecteur actuel de la chaîne | au moins 83,8 % |
+| notre petit modèle | au moins 79,1 % |
+
+- TrOCR et gemma4 lisent le même nom dans 71 % des cas ; ils ont alors raison à 98,8 %
+- Les chiffres (jour, mois, année) : environ 97 % pour les trois
+
+::: notes
+Ici on ne compare plus à la saisie : on a regardé l'image pour savoir qui a raison. Le lecteur ajusté lit juste plus de neuf noms lisibles sur dix.
+
+« Au moins » : 109 lectures de gemma4 et 140 du petit modèle n'ont pas été vérifiées à l'image.
+:::
+
+## Où sont les écarts sur le nom {.smaller}
+
+Nom du bulletin, lot LS12, TrOCR ajusté : concordance avec la saisie.
+
+| Type de nom | Concordance avec la saisie |
+|---|---|
+| un seul mot | 83,2 % |
+| plusieurs mots | 55,1 % |
+| 13 lettres ou plus | 50,0 % |
+
+- Les noms en plusieurs mots : un quart des noms, près de la moitié des écarts
+- Un écart sur deux tient à une seule lettre : M / H, N / M, U / V
+
+::: notes
+Les écarts ne sont pas au hasard : ce sont surtout les noms composés et les noms longs. On sait donc où travailler.
+:::
+
+# La suite
+
+## Les grandes lignes {.smaller}
+
+- La chaîne tourne de bout en bout sur les 12 lots, pour les deux formulaires
+- Cases et chiffres : le niveau est là
+- Écriture : un lecteur entraîné sur nos lignes fait mieux qu'un modèle pris tel quel, surtout dans les DOM
+- Ce qui reste : les consignes de saisie, Gaia, le choix du lecteur
+
+::: notes
+La chaîne tourne sur les vraies données. Les cases sont au niveau. Sur l'écriture, un lecteur entraîné chez nous fait mieux qu'un modèle pris tel quel. Il reste les consignes, Gaia, et à choisir le lecteur.
+:::
+
+## Prochaines étapes {.smaller}
+
+1. **Jeudi 17/12** : présentation à l'équipe RP
+2. **Choisir le lecteur** de l'écriture
+3. **Analyser les erreurs**
+4. **Les consignes**, variable par variable
+5. **Tester Gaia**
+
+## Ce que nous attendons {.smaller}
+
+| Quoi | Pour quoi | De qui |
+|---|---|---|
+| Le dessin d'enregistrement du Fiqual | placer les colonnes « à confirmer » | métier |
+| L'annexe 2 des consignes de saisie | les règles encore manquantes | métier |
+| Un avis sur un échantillon d'écarts | dire qui a raison quand la chaîne et la saisie diffèrent | métier |
+
+# Ressources
+
+## Liens utiles
+
+::: {.liens}
+- {{< fa brands github >}} [[**Dépôt GitHub**](https://github.com/InseeFrLab/mesure-qualite-rp)<br>InseeFrLab/mesure-qualite-rp : code, notebooks, présentation]{.lien}
+:::
