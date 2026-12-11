@@ -33,3 +33,11 @@
   date: "2026-12-17"
   categories: ["POC", "chaîne", "LS3"]
   path: presentations/2026-12-17_poc_equipe_rp_insee.html
+
+- title: "Point suivi 14/12/2026"
+  description: "Ce qui est nouveau depuis le 23 novembre : les douze lots traités avec gemma4, bulletins et feuilles de logement, deux règles de plus sur la commune de naissance, et les lecteurs de l'écriture entraînés sur LS3 (TrOCR ajusté, notre petit modèle), mesurés sur deux lots jamais vus."
+  date: "2026-12-14"
+  categories: ["LS3", "12 lots", "OCR"]
+  path: presentations/2026-12-14_point_etape_insee.html
+
+  
