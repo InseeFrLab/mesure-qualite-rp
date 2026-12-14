@@ -12,7 +12,6 @@ format:
     include-in-header:
       text: |
         <style>.reveal .slides section.smaller table { font-size: 1.05em; }</style>
-# NE PAS PUBLIER sur GitHub ni sur le site : ce document contient des taux de la saisie du PMQ.
 ---
 
 # Pourquoi ce projet
@@ -24,15 +23,14 @@ format:
 - → Expérimentation de l'IA pour produire le fichier **Fiqual**
 - → Avec une utilisation possible **dès 2027**
 
-## Les objectifs {.smaller}
+## Les objectifs
 
-| Objectif | Ce qui y répond aujourd'hui |
-|---|---|
-| Construire le Fiqual à partir des images d'un lot | la chaîne tourne de bout en bout : **12 lots**, bulletins et feuilles de logement |
-| Une qualité similaire à celle du PMQ 2026 | atteinte sur les **cases** ; pas encore sur l'**écriture manuscrite** |
-| Maintenable facilement : forme du bulletin, questionnaire | le **formulaire vierge** de l'année est la seule source ; essai réussi sur les formulaires 2027 |
-| Exécutable facilement : planification, supervision, journaux | **Argo Workflows** sur LS3 : un lot = un traitement, reprise automatique |
-| Économe en calcul | découpe, cases et consignes de saisie **sans modèle d'IA** ; le modèle ne lit que l'écriture |
+
+* Construire le Fiqual à partir des images d'un lot
+* Une qualité similaire à celle du PMQ 2026
+* Maintenable facilement : forme du bulletin, questionnaire
+* Exécutable facilement : planification, supervision, journaux
+* Sobre à l'execution
 
 ::: notes
 Fil rouge de la présentation : on revient sur ces cinq objectifs à la fin, avec ce qui est atteint et ce qui ne l'est pas.
@@ -46,25 +44,42 @@ Fil rouge de la présentation : on revient sur ces cinq objectifs à la fin, ave
 
 ::: {.etats}
 <div><span class="etat fait">1. découper le questionnaire</span></div>
-<div><span class="etat fait">2. lire : cases à cocher, puis manuscrit</span></div>
+<div><span class="etat fait">2. lire : cases à cocher, écriture manuscrite</span></div>
 <div><span class="etat test">3. appliquer les consignes de saisie</span></div>
 <div><span class="etat fait">4. constituer le Fiqual</span></div>
 :::
 
+# Focus sur la manière d'évaluer
+
+::: {.callout-note}
+* L'évaluation se fait sans lire directement le **FICOD**
+* Vérification par rapport au **FIQUAL** puis **Divergences** si valeur différentes
+:::
+
+| Validé | Modèle | FIQUAL | Divergences |
+|--------|--------|--------|-------------|
+| ✅      | Maison | Maison | Appt        |
+| ❌      | Maison | Appt   | Appt        |
+| ✅      | Appt   | Appt   |             |
+| ✅      | Appt   | Maison | Appt        |
+
+::: {.callout-caution}
+
+Si on fait la même erreur que le **FIQUAL**, on compte quand même juste !
+:::
 # Étape 1 : découper le questionnaire
 
 ## Pourquoi découper {.smaller}
 
-On ne donne jamais une page entière au modèle. On lui donne **un petit morceau du formulaire** :
+On donne uniquement **un petit morceau du formulaire** au modèle:
 
 - **une question du formulaire** (exemple : « Type de logement » et ses six cases) ;
 - ou **une ligne du tableau des habitants** (une personne : nom, prénom, sexe, année).
 
-Avec chaque morceau, **une instruction précise** : « quelle case est cochée ? », « quel nom est écrit ? ».
+accompagné d'**une instruction précise** : « quelle case est cochée ? », « quel nom est écrit ? ».
 
-- **L'écriture reste lisible** : un modèle réduit les grandes images
-- **On ne lit pas le vide** : une ligne de personne sans écriture n'est pas envoyée au modèle
-- **Chaque réponse est traçable** : une valeur renvoie à l'image exacte qui a été lue
+- **L'écriture reste lisible** : un modèle peut compresser les grandes images (nombre max de pixels)
+- **Chaque réponse est traçable** : chaque valeur "lue" est mlié à l'image correspondante
 
 ## La méthode : le formulaire vierge comme plan {.smaller}
 
@@ -78,9 +93,9 @@ Avec chaque morceau, **une instruction précise** : « quelle case est cochée ?
 3. Chaque case est **nommée** par le texte autour d'elle : numéro de question au-dessus, code à droite
 4. Le résultat est le **gabarit** : le plan du formulaire
 
-Ici, la feuille de logement 2026 : **13 questions, 56 cases**, trouvées sans rien écrire à la main.
+Ici, la feuille de logement 2026 : **13 questions, 56 cases**, détectée automatiquement
 
-**Aucun modèle d'IA** à cette étape : des règles, donc le même PDF donne toujours le même plan.
+**Aucun modèle d'IA** à cette étape : uniquement des règles détermniste, donc le même PDF donne toujours le même plan.
 :::
 :::
 
@@ -90,7 +105,7 @@ Les images de cette présentation sont faites sur le formulaire vierge, qui est 
 
 ## Recaler chaque feuille sur le plan {.smaller}
 
-Un scan n'est jamais posé exactement comme le vierge. On mesure le déplacement, puis on le défait.
+Un scan n'est jamais posé exactement comme le vierge (un peu penché, décalé verticalement/horizontalement), il faut le recaler:
 
 ![](images_poc/avant_recalage.png){width=54%}
 
@@ -99,7 +114,6 @@ Un scan n'est jamais posé exactement comme le vierge. On mesure le déplacement
 - En haut : le formulaire vierge et la même feuille, **décalée et un peu tournée** comme le fait un scanner. Tout est dédoublé
 - En bas, **après recalage** : les traits se confondent
 - **Bulletin** : décalage, rotation et taille corrigés ; **feuille de logement** : décalage
-- Un recalage raté n'est **jamais silencieux** : la page est signalée
 
 ::: notes
 Bulletin : points d'intérêt ORB et RANSAC. Feuille de logement : corrélation croisée normalisée.
@@ -116,7 +130,7 @@ Bulletin : points d'intérêt ORB et RANSAC. Feuille de logement : corrélation 
 :::
 :::
 
-- Une découpe par **question** : le titre, les libellés et les codes imprimés restent dans l'image, le modèle les lit
+- Une découpe par **question** : le titre, les libellés et les codes imprimés restent dans l'image (peut donner du contexte)
 - Une découpe par **personne**, avec l'en-tête des colonnes collé au-dessus
 - Une découpe **serrée** sur le nom et le prénom : l'écriture garde sa taille
 
@@ -124,13 +138,13 @@ Bulletin : points d'intérêt ORB et RANSAC. Feuille de logement : corrélation 
 
 **On dépose le PDF vierge de l'année. C'est tout.**
 
-| Situation | Ce que fait la chaîne |
-|---|---|
-| Formulaire inchangé | elle le reconnaît à son empreinte et réutilise le plan validé |
-| Formulaire modifié | elle refabrique le plan, le **vérifie sur les images du lot**, puis s'en sert |
-| Un formulaire de plus | tous les PDF déposés pour l'année sont pris |
-| PDF de l'année absent | celui de l'année précédente est utilisé, et c'est écrit dans le journal |
-| Un contrôle échoue | le plan est refusé ; aucun fichier faux n'est produit en silence |
+| Situation             | Ce que fait la chaîne                                                         |
+|-----------------------|-------------------------------------------------------------------------------|
+| Formulaire inchangé   | elle le reconnaît à son empreinte et réutilise le plan validé                 |
+| Formulaire modifié    | elle refabrique le plan, le **vérifie sur les images du lot**, puis s'en sert |
+| Un formulaire de plus | tous les PDF déposés pour l'année sont pris                                   |
+| PDF de l'année absent | celui de l'année précédente est utilisé, et c'est écrit dans le journal       |
+| Un contrôle échoue    | le plan est refusé ; aucun fichier faux n'est produit en silence              |
 
 **Essai sur les trois feuilles de logement 2027** (refonte complète) : 14, 16 et 16 questions trouvées, tableaux de personnes compris, **sans modifier les règles**.
 
@@ -144,7 +158,7 @@ La feuille de logement 2027 : trois formulaires au lieu de deux, questions nouve
 
 Deux moyens de lire une case : **mesurer l'encre** dans la case, sans aucun modèle, ou **demander au modèle**.
 
-Les 16 questions à cases du bulletin, mêmes bulletins de test, 822 réponses :
+Sur les 16 questions à cases du bulletin, pour les mêmes bulletins de test (822 réponses) :
 
 | Méthode | Concordance avec la saisie |
 |---|---|
@@ -159,22 +173,24 @@ Les 16 questions à cases du bulletin, mêmes bulletins de test, 822 réponses :
 Source : expérience fiqual-banc-essai, essais bi-cases-densite-RG25 et bi-modeles-internes-RG25. Moyennes pondérées par le nombre de réponses, à 0,1 point près. À dire à l'oral (la rature) : une case vide a au plus 4 à 5 % d'encre, une case cochée 12 à 40 % ; si une case est trois fois plus encrée que l'autre, on la garde ; sinon la consigne de saisie s'applique.
 :::
 
-## Où mettre la règle : dans le code {.smaller}
+## Quand appliquer la consigne {.smaller}
 
 Premier essai, avec un **petit modèle**, sur une question :
 
 | Façon de faire | Justes |
 |---|---|
-| le modèle **décrit** les cases, la règle est **en code** | 82,5 % |
+| le modèle **décrit** les cases, puis on applique la règle | 82,5 % |
 | la règle est **donnée au modèle** | 55,8 % |
 
-→ Un modèle décrit bien ce qu'il voit ; il applique mal une règle. **La règle doit être en code** : c'est ce qui justifie l'étape « consignes de saisie », séparée de la lecture.
+→ Un modèle décrit bien ce qu'il voit mais applique mal la règle.
+
+**La règle doit être en code** : c'est ce qui justifie l'étape « consignes de saisie », séparée de la lecture.
 
 ::: notes
 Essai du 24/09/2026, qwen3-vl 4B, question « type de logement », 120 pages. Ce petit modèle ne sert ici qu'à la leçon sur la méthode ; les niveaux réels sont ceux de la diapositive précédente.
 :::
 
-## Généralisation et vraies données {.smaller}
+## Généralisation  {.smaller}
 
 Sur les bulletins de test :
 
@@ -187,7 +203,11 @@ Sur les vraies données de LS3, **12 lots** de feuilles de logement, 161 100 cas
 |---|---|---|
 | cases du logement, concordance avec la saisie | 97,0 % | **98,1 %** |
 
-- Dix lots de métropole entre 97,8 % et 98,4 % : le niveau est établi
+
+::: {.callout-important title="A retenir"}
+Dix lots de métropole entre 97,8 % et 98,4 % de précision
+:::
+
 
 # Étape 2.2 : lire le manuscrit
 
@@ -200,7 +220,7 @@ Sur les vraies données de LS3, **12 lots** de feuilles de logement, 161 100 cas
 
 ## Les modèles tels quels {.smaller}
 
-Noms et prénoms, bulletins de test (RG25), référence arbitrée par le SeRN :
+Noms et prénoms sur les bulletins de test (RG25), référence arbitrée par le SeRN :
 
 | Lecteur | Noms et prénoms justes | Remarque |
 |---|---|---|
@@ -208,7 +228,8 @@ Noms et prénoms, bulletins de test (RG25), référence arbitrée par le SeRN :
 | gemma4, modèle interne | 88,7 % | disponible à l'Insee |
 | OCR spécialisé pris tel quel (TrOCR français) | 28 % | n'a jamais vu cette écriture |
 
-→ Tels quels, les modèles internes sont dix points sous la saisie. D'où l'idée de les **entraîner sur nos données**.
+→ Tels quels, les modèles internes sont dix points sous la saisie, et un modèle spécialisé OCR ben en dessous.
+→ Peux t'on les entrainer sur nos données ?
 
 ## Un OCR entraîné chez nous, sur LS3 {.smaller}
 
@@ -217,9 +238,9 @@ Jeu de 90 538 lignes : LS1 à LS10 pour l'entraînement, LS11 pour la validation
 | Lecteur, nom du bulletin, LS12 | Noms justes |
 |---|---|
 | saisie du PMQ | 93,0 % |
-| TrOCR ajusté sur nos lignes (GPU de LS3) | 92,6 % |
+| TrOCR ajusté sur nos données | 92,6 % |
 | gemma4, lecteur de la chaîne | au moins 83,8 % |
-| notre petit modèle, 4,5 M de paramètres, sur processeur | au moins 79,1 % |
+| notre petit modèle, 4,5 M de paramètres | au moins 79,1 % |
 
 - Mesure **à l'image**, sur un lot qu'aucun modèle n'a vu : 1 033 noms lisibles
 - Les chiffres (jour, mois, année) : environ 97 %
@@ -316,18 +337,6 @@ Déroulé de la démo (environ 5 minutes), à garder à côté de soi. 0:00 la l
 
 # Les résultats sur les vraies données
 
-## Comment on mesure {.smaller}
-
-| Cas | Situation | Référence |
-|---|---|---|
-| A | les deux saisies sont d'accord | la valeur du Fiqual |
-| B | divergence arbitrée | la valeur arbitrée |
-| C | divergence non arbitrée | champ exclu de la mesure |
-
-- On mesure une **concordance avec la saisie**
-- C'est un **minimum** : quand la chaîne et la saisie diffèrent, c'est parfois la saisie qui se trompe
-- Métropole et DOM (LS01, LS02) sont toujours présentés **à part**
-
 ## Les résultats sur les 12 lots {.smaller}
 
 | Ce que la chaîne lit | Métropole | DOM |
@@ -380,6 +389,11 @@ Les images de formulaires remplis sont des **données personnelles** : elles ne 
 ::: notes
 Les exemples se montrent en direct : le carnet d'exemples sur LS3 est à ouvrir avant la réunion, dans un onglet, déjà exécuté. Ne pas faire de capture d'écran ; effacer les sorties après la réunion.
 :::
+
+# Mise en production
+
+
+
 
 ## Retour sur les objectifs {.smaller}
 
