@@ -55,14 +55,12 @@ Fil rouge de la présentation : on revient sur ces cinq objectifs à la fin, ave
 
 | Validé | Modèle | FIQUAL | Divergences |
 |:------:|--------|--------|-------------|
-| ✅      | Maison | Maison | Appt        |
+| ❌      | Maison | Maison | Appt        |
 | ❌      | Maison | Appt   | Appt        |
 | ✅      | Appt   | Appt   |             |
 | ✅      | Appt   | Maison | Appt        |
 
-::: {.callout-caution}
-Si on fait la même erreur que le **FIQUAL**, on compte quand même juste !
-:::
+
 
 
 ## Étape 1 : découper le questionnaire
@@ -251,12 +249,6 @@ Jeu de 90 538 lignes : LS1 à LS10 pour l'entraînement, LS11 pour la validation
 Ce n'est pas la même mesure que la diapositive précédente : autres bulletins, nom seul, vérité établie à l'image par un seul lecteur. « Au moins » : 109 lectures de gemma4 et 140 du petit modèle, différentes de toutes les autres, n'ont pas été vérifiées à l'image. Sur un lot vu à l'entraînement, TrOCR affiche 99,3 % sur la commune contre 78,4 % sur LS12 : on ne mesure jamais sur un lot d'entraînement.
 :::
 
-### Quand deux lecteurs sont d'accord {.backgroundStandard_violet}
-
-- TrOCR et gemma4 lisent **le même nom dans 71 % des cas** ; ils ont alors raison à **98,8 %**
-- gemma4 se trompe **indépendamment** de TrOCR
-
-**Règle proposée** : deux lecteurs d'accord → accepté.
 
 ## Étape 3 : appliquer les consignes
 
@@ -323,11 +315,11 @@ La ligne du bulletin a 76 colonnes : 55 réponses de la personne, toutes lues ; 
 
 ### La chaîne sur LS3 {.backgroundStandard_violet}
 
-- **Argo Workflows** : l'outil qui lance les étapes dans l'ordre, pour chaque lot, sans intervention
+- **Argo Workflows** : outil d'orchestration de tache
 - **Une étape = une commande** : ingestion → découpe → lecture → consignes → Fiqual → évaluation
 - Une étape déjà faite **n'est pas refaite** ; en cas d'échec, elle est **relancée automatiquement**
 - **Production et évaluation séparées** : le Fiqual reçu ne sert qu'à mesurer
-- **12 lots traités** ; 146 heures de lecture pour les feuilles de logement
+- 1 LS en ~12h (avec gemma4) : **Reprise sur incident**
 
 → **Démonstration**
 
@@ -360,11 +352,11 @@ Concordance avec la saisie, donc un minimum. Le prénom et le nom sont écrits d
 
 Nom du bulletin, lot LS12 : concordance avec la saisie, avant vérification à l'image.
 
-| Type de nom | Concordance avec la saisie |
-|---|---:|
-| un seul mot | 83,2 % |
-| plusieurs mots | 55,1 % |
-| 13 lettres ou plus | 50,0 % |
+| Type de nom        | Concordance avec la saisie |
+|--------------------|---------------------------:|
+| un seul mot        |                     83,2 % |
+| plusieurs mots     |                     55,1 % |
+| 13 lettres ou plus |                     50,0 % |
 
 - Les noms en plusieurs mots : un quart des noms, près de la moitié des écarts
 - Un écart sur deux tient à **une seule lettre** : M / H, N / M, U / V
@@ -377,12 +369,12 @@ Ces chiffres sont des concordances avec la saisie sur les 1 170 noms du lot (76,
 
 Les images de formulaires remplis sont des **données personnelles** : elles ne figurent pas dans ce document. Elles se consultent sur LS3.
 
-| Cas | Ce qu'on y voit |
-|---|---|
-| La rature, la double coche | deux cases marquées, une case barrée |
-| Le nom en plusieurs mots, le nom long | lecture tronquée ou mots collés |
-| Le village à la place de la commune | ce qui est écrit, ce qui est saisi |
-| L'écart entre la chaîne et la saisie | l'image, la lecture, la valeur du Fiqual |
+| Cas                                   | Ce qu'on y voit                          |
+|---------------------------------------|------------------------------------------|
+| La rature, la double coche            | deux cases marquées, une case barrée     |
+| Le nom en plusieurs mots, le nom long | lecture tronquée ou mots collés          |
+| Le village à la place de la commune   | ce qui est écrit, ce qui est saisi       |
+| L'écart entre la chaîne et la saisie  | l'image, la lecture, la valeur du Fiqual |
 
 ::: notes
 Les exemples se montrent en direct : le carnet d'exemples sur LS3 est à ouvrir avant la réunion, dans un onglet, déjà exécuté. Ne pas faire de capture d'écran ; effacer les sorties après la réunion.
@@ -392,12 +384,12 @@ Les exemples se montrent en direct : le carnet d'exemples sur LS3 est à ouvrir 
 
 ## La chaîne en production sur LS3
 
-| Brique | Ce qui est envisagé | État |
-|---|---|---|
-| Récupération des images | depuis la source (**Applishare**, à confirmer) vers le stockage LS3 | **à construire** |
-| Orchestration | **Argo Workflows** : un workflow par lot, reprise automatique en cas d'échec | en place (démo) |
-| Déclenchement | à l'arrivée d'un lot, à heure fixe, ou à la main | **à décider** |
-| Sortie | le Fiqual et son bilan, sur le stockage LS3 | en place ; livraison à définir |
+| Brique                  | Ce qui est envisagé                                                          | État                           |
+|-------------------------|------------------------------------------------------------------------------|--------------------------------|
+| Récupération des images | depuis la source (**Applishare**, à confirmer) vers le stockage LS3          | **à construire**               |
+| Orchestration           | **Argo Workflows** : un workflow par lot, reprise automatique en cas d'échec | en place (démo)                |
+| Déclenchement           | à l'arrivée d'un lot, à heure fixe, ou à la main                             | **à décider**                  |
+| Sortie                  | le Fiqual et son bilan, sur le stockage LS3                                  | en place ; livraison à définir |
 
 ::: notes
 La démo a montré les étapes 1 à 4 sur LS3 ; il ne manque que l'entrée (les images) pour une chaîne de bout en bout.
@@ -405,7 +397,7 @@ La démo a montré les étapes 1 à 4 sur LS3 ; il ne manque que l'entrée (les 
 
 ## Ce qui reste à construire
 
-- **Récupérer les images depuis la source** : voir avec STD?
+- **Comment récupérer les images depuis la source** : automatiquement/manuellement?
 - **Déclencher la chaîne** : à l'arrivée d'un lot, à heure fixe, ou à la main
 - **Livrer le Fiqual** : aujourd'hui déposé sur le stockage LS3 ;
 - **Superviser** : qui suit les journaux et reçoit les alertes en cas d'échec
@@ -416,11 +408,11 @@ La source et l'accès aux images, le mode de déclenchement, la livraison du Fiq
 
 ## MCO/MCS
 
-| Ce qui change | Ce qu'on fait | État |
-|---|---|---|
-| Le questionnaire (modifié ou ajouté) | un script recalcule le masque à partir du PDF vierge et le vérifie sur les images du lot | **prêt** (essayé sur la feuille de logement 2027) |
-| Les consignes de saisie | un **fichier de consignes à part**, traduit à partir du document de consignes littéral ; le code ne fait que l'appliquer | **en réflexion** |
-| Les listes (prénoms, communes, pays…) | on dépose le nouveau fichier | prêt |
+| Ce qui change                         | Ce qu'on fait                                                                                                            | État                                              |
+|---------------------------------------|--------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------|
+| Le questionnaire (modifié ou ajouté)  | un script recalcule le masque à partir du PDF vierge et le vérifie sur les images du lot                                 | **prêt** (essayé sur la feuille de logement 2027) |
+| Les consignes de saisie               | un **fichier de consignes à part**, traduit à partir du document de consignes littéral ; le code ne fait que l'appliquer | **en réflexion**                                  |
+| Les listes (prénoms, communes, pays…) | on dépose le nouveau fichier                                                                                             | prêt                                              |
 
 - Objectif : un changement annuel **sans toucher au code**, **mesuré** sur les lots avant d'être activé
 
@@ -438,8 +430,7 @@ Renvoie aux diapositives « Comment on change le masque chaque année » et « Q
 3. **Refaire les Fiqual** des 12 lots avec les règles de la commune
 4. **Entraîner d'autres modèles** de lecture
 5. **Arbitrer le(s) modèle(s) et l'architecture globale** du pipeline
-6. Vérifier la prise en compte du **bulletin individuel 2027**, dès réception
-
+6. Vérifier la prise en compte du **bulletin individuel 2027**
 
 # Merci de votre attention {.unnumbered .unlisted}
 
