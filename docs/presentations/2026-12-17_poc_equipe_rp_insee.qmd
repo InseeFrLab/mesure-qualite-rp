@@ -49,7 +49,7 @@ Fil rouge de la présentation : on revient sur ces cinq objectifs à la fin, ave
 <div><span class="etat fait">4. constituer le Fiqual</span></div>
 :::
 
-# Focus sur la manière d'évaluer
+##  Focus sur la manière d'évaluer
 
 ::: {.callout-note}
 * L'évaluation se fait sans lire directement le **FICOD**
@@ -67,9 +67,9 @@ Fil rouge de la présentation : on revient sur ces cinq objectifs à la fin, ave
 
 Si on fait la même erreur que le **FIQUAL**, on compte quand même juste !
 :::
-# Étape 1 : découper le questionnaire
+## Étape 1 : découper le questionnaire
 
-## Pourquoi découper {.smaller}
+### Pourquoi découper {.smaller}
 
 On donne uniquement **un petit morceau du formulaire** au modèle:
 
@@ -81,7 +81,7 @@ accompagné d'**une instruction précise** : « quelle case est cochée ? », «
 - **L'écriture reste lisible** : un modèle peut compresser les grandes images (nombre max de pixels)
 - **Chaque réponse est traçable** : chaque valeur "lue" est mlié à l'image correspondante
 
-## La méthode : le formulaire vierge comme plan {.smaller}
+### La méthode : le formulaire vierge comme plan {.smaller}
 
 ::: {.columns}
 ::: {.column width="52%"}
@@ -103,7 +103,7 @@ Ici, la feuille de logement 2026 : **13 questions, 56 cases**, détectée automa
 Les images de cette présentation sont faites sur le formulaire vierge, qui est public. En rouge les cases trouvées, en bleu le cadre de chaque question. Technique : seuillage et composantes connexes (OpenCV), couche texte du PDF (pas de reconnaissance de caractères).
 :::
 
-## Recaler chaque feuille sur le plan {.smaller}
+### Recaler chaque feuille sur le plan {.smaller}
 
 Un scan n'est jamais posé exactement comme le vierge (un peu penché, décalé verticalement/horizontalement), il faut le recaler:
 
@@ -119,7 +119,7 @@ Un scan n'est jamais posé exactement comme le vierge (un peu penché, décalé 
 Bulletin : points d'intérêt ORB et RANSAC. Feuille de logement : corrélation croisée normalisée.
 :::
 
-## Ce qu'on donne à lire {.smaller}
+### Ce qu'on donne à lire {.smaller}
 
 ::: {.columns}
 ::: {.column width="50%"}
@@ -134,7 +134,7 @@ Bulletin : points d'intérêt ORB et RANSAC. Feuille de logement : corrélation 
 - Une découpe par **personne**, avec l'en-tête des colonnes collé au-dessus
 - Une découpe **serrée** sur le nom et le prénom : l'écriture garde sa taille
 
-## Comment on change le masque chaque année {.smaller}
+### Comment on change le masque chaque année {.smaller}
 
 **On dépose le PDF vierge de l'année. C'est tout.**
 
@@ -152,9 +152,9 @@ Bulletin : points d'intérêt ORB et RANSAC. Feuille de logement : corrélation 
 La feuille de logement 2027 : trois formulaires au lieu de deux, questions nouvelles, questions supprimées, tout renuméroté. Limites : aucun lot 2027 scanné n'existe encore ; le bulletin individuel 2027 n'a pas encore été essayé.
 :::
 
-# Étape 2.1 : lire les cases à cocher
+## Étape 2.1 : lire les cases à cocher
 
-## Densité d'encre ou modèle ? {.smaller}
+### Densité d'encre ou modèle ? {.smaller}
 
 Deux moyens de lire une case : **mesurer l'encre** dans la case, sans aucun modèle, ou **demander au modèle**.
 
@@ -173,7 +173,7 @@ Sur les 16 questions à cases du bulletin, pour les mêmes bulletins de test (82
 Source : expérience fiqual-banc-essai, essais bi-cases-densite-RG25 et bi-modeles-internes-RG25. Moyennes pondérées par le nombre de réponses, à 0,1 point près. À dire à l'oral (la rature) : une case vide a au plus 4 à 5 % d'encre, une case cochée 12 à 40 % ; si une case est trois fois plus encrée que l'autre, on la garde ; sinon la consigne de saisie s'applique.
 :::
 
-## Quand appliquer la consigne {.smaller}
+### Quand appliquer la consigne {.smaller}
 
 Premier essai, avec un **petit modèle**, sur une question :
 
@@ -190,7 +190,7 @@ Premier essai, avec un **petit modèle**, sur une question :
 Essai du 24/09/2026, qwen3-vl 4B, question « type de logement », 120 pages. Ce petit modèle ne sert ici qu'à la leçon sur la méthode ; les niveaux réels sont ceux de la diapositive précédente.
 :::
 
-## Généralisation  {.smaller}
+### Généralisation  {.smaller}
 
 Sur les bulletins de test :
 
@@ -209,16 +209,16 @@ Dix lots de métropole entre 97,8 % et 98,4 % de précision
 :::
 
 
-# Étape 2.2 : lire le manuscrit
+## Étape 2.2 : lire le manuscrit
 
-## Découper serré pour lire l'écriture {.smaller}
+### Découper serré pour lire l'écriture {.smaller}
 
 ![](images_poc/ligne_ou_serree.png){width=58%}
 
 - Les cases et les chiffres se lisent sur la **ligne entière**
 - Le nom et le prénom se lisent sur une **découpe serrée** : l'écriture est trois fois plus grande
 
-## Les modèles tels quels {.smaller}
+### Les modèles tels quels {.smaller}
 
 Noms et prénoms sur les bulletins de test (RG25), référence arbitrée par le SeRN :
 
@@ -231,7 +231,7 @@ Noms et prénoms sur les bulletins de test (RG25), référence arbitrée par le 
 → Tels quels, les modèles internes sont dix points sous la saisie, et un modèle spécialisé OCR ben en dessous.
 → Peux t'on les entrainer sur nos données ?
 
-## Un OCR entraîné chez nous, sur LS3 {.smaller}
+### Un OCR entraîné chez nous, sur LS3 {.smaller}
 
 Jeu de 90 538 lignes : LS1 à LS10 pour l'entraînement, LS11 pour la validation, **LS12 pour le test**.
 
@@ -251,16 +251,16 @@ Jeu de 90 538 lignes : LS1 à LS10 pour l'entraînement, LS11 pour la validation
 Ce n'est pas la même mesure que la diapositive précédente : autres bulletins, nom seul, vérité établie à l'image par un seul lecteur. « Au moins » : 109 lectures de gemma4 et 140 du petit modèle, différentes de toutes les autres, n'ont pas été vérifiées à l'image. Sur un lot vu à l'entraînement, TrOCR affiche 99,3 % sur la commune contre 78,4 % sur LS12 : on ne mesure jamais sur un lot d'entraînement.
 :::
 
-## Quand deux lecteurs sont d'accord {.smaller}
+### Quand deux lecteurs sont d'accord {.smaller}
 
 - TrOCR et gemma4 lisent **le même nom dans 71 % des cas** ; ils ont alors raison à **98,8 %**
 - gemma4 se trompe **indépendamment** de TrOCR
 
 **Règle proposée** : deux lecteurs d'accord → accepté.
 
-# Étape 3 : appliquer les consignes
+## Étape 3 : appliquer les consignes
 
-## Le modèle lit ce qui est écrit, le PMQ saisit ce que demandent les consignes {.smaller}
+### Le modèle lit ce qui est écrit, le PMQ saisit ce que demandent les consignes {.smaller}
 
 | Consigne de saisie | Exemple | Effet mesuré |
 |---|---|---|
@@ -275,7 +275,7 @@ Ce n'est pas la même mesure que la diapositive précédente : autres bulletins,
 Commune la plus proche : 1 350 valeurs modifiées, 1 263 corrigées, 29 abîmées au plus. Villages : 410 modifiées, 376 corrigées, 14 abîmées au plus ; la métropole reste inchangée. Ces deux règles sont mesurées et dans le code ; les Fiqual des 12 lots ne sont pas encore refaits avec elles.
 :::
 
-## Quand une consigne change {.smaller}
+### Quand une consigne change {.smaller}
 
 Les consignes s'appliquent **après la lecture**, sans modèle : on les rejoue en quelques minutes par lot, **sans relire les images**.
 
@@ -287,9 +287,9 @@ Les consignes s'appliquent **après la lecture**, sans modèle : on les rejoue e
 
 - Une consigne d'un **genre nouveau** demande encore une intervention chaque année
 
-# Étape 4 : constituer le Fiqual
+## Étape 4 : constituer le Fiqual
 
-## Du tableau des lectures au fichier {.smaller}
+### Du tableau des lectures au fichier {.smaller}
 
 ::: {.stats}
 ::: {.stat}
@@ -319,9 +319,9 @@ Les consignes s'appliquent **après la lecture**, sans modèle : on les rejoue e
 La ligne du bulletin a 76 colonnes : 55 réponses de la personne, toutes lues ; 3 d'identification, écrites ; 8 codes de lieux ajoutés après la saisie ; 10 colonnes de gestion dont le rôle n'est pas connu. Le dessin d'enregistrement du Fiqual n'a jamais été reçu : la place des colonnes 2026 a été retrouvée par comparaison avec le Fiqual reçu.
 :::
 
-# La chaîne sur LS3 : démo Argo Workflows
+## La chaîne sur LS3 : démo Argo Workflows
 
-## La chaîne sur LS3 {.smaller}
+### La chaîne sur LS3 {.smaller}
 
 - **Argo Workflows** : l'outil qui lance les étapes dans l'ordre, pour chaque lot, sans intervention
 - **Une étape = une commande** : ingestion → découpe → lecture → consignes → Fiqual → évaluation
@@ -335,9 +335,9 @@ La ligne du bulletin a 76 colonnes : 55 réponses de la personne, toutes lues ; 
 Déroulé de la démo (environ 5 minutes), à garder à côté de soi. 0:00 la liste des lots : « chaque ligne est un lot ». 0:45 un lot terminé, ouvert : les étapes dans l'ordre, tout est vert. 2:00 une étape relancée après un échec. 3:00 le journal d'une étape. 4:00 le fichier produit et son bilan, dans le stockage. 5:00 retour aux diapositives. À vérifier avant : que la page Argo garde l'historique ; sinon relancer un petit lot la veille.
 :::
 
-# Les résultats sur les vraies données
+## Les résultats
 
-## Les résultats sur les 12 lots {.smaller}
+### Les résultats sur les 12 lots {.smaller}
 
 | Ce que la chaîne lit | Métropole | DOM |
 |---|---|---|
@@ -356,9 +356,9 @@ Déroulé de la démo (environ 5 minutes), à garder à côté de soi. 0:00 la l
 Concordance avec la saisie, donc un minimum. Le prénom et le nom sont écrits deux fois, dans le tableau des habitants et sur le bulletin : le chiffre est la moyenne des deux mesures (prénom 86,4 et 84,2 en métropole, 70,7 et 71,3 dans les DOM ; nom 76,8 et 73,0 en métropole, 71,8 et 73,4 dans les DOM). La ligne « tous les champs du bulletin » et les mesures du nom et du prénom sur le bulletin en métropole viennent du bilan du 30/11 sur LS03 à LS09 : à remplacer par le bilan des dix lots de métropole. En réserve : lien conjoint 95,7 % / 90,0 % ; nationalité écrite 88,4 % / 69,5 % ; commune avant les règles 73,3 % / 52,4 %.
 :::
 
-# Les erreurs et les cas difficiles
+### Les erreurs et les cas difficiles
 
-## Où sont les écarts sur le nom {.smaller}
+#### Où sont les écarts sur le nom {.smaller}
 
 Nom du bulletin, lot LS12 : concordance avec la saisie, avant vérification à l'image.
 
@@ -375,7 +375,7 @@ Nom du bulletin, lot LS12 : concordance avec la saisie, avant vérification à l
 Ces chiffres sont des concordances avec la saisie sur les 1 170 noms du lot (76,7 % au total), pas des noms vérifiés à l'image (92,6 % sur les noms lisibles). Un nom n'est compté concordant que si toutes ses lettres le sont. Si on voit une lettre coupée sur un exemple : la marge de certaines découpes est un peu juste, c'est un réglage de quelques pixels, corrigé avant le prochain entraînement ; la position de la découpe est bonne.
 :::
 
-## Les cas difficiles, à voir sur LS3 {.smaller}
+#### Les cas difficiles, à voir sur LS3 {.smaller}
 
 Les images de formulaires remplis sont des **données personnelles** : elles ne figurent pas dans ce document. Elles se consultent sur LS3.
 
@@ -392,18 +392,52 @@ Les exemples se montrent en direct : le carnet d'exemples sur LS3 est à ouvrir 
 
 # Mise en production
 
+## La chaîne en production sur LS3 {.smaller}
 
+::: {.etats}
+<div><span class="etat test">0. récupérer les images</span></div>
+<div><span class="etat fait">1. découper</span></div>
+<div><span class="etat fait">2. lire</span></div>
+<div><span class="etat test">3. consignes de saisie</span></div>
+<div><span class="etat fait">4. constituer le Fiqual</span></div>
+:::
 
+| Brique | Ce qui est envisagé | État |
+|---|---|---|
+| Récupération des images | depuis la source (**Applishare**, à confirmer) vers le stockage LS3 | **à construire** |
+| Orchestration | **Argo Workflows** : un workflow par lot, reprise automatique en cas d'échec | en place (démo) |
+| Déclenchement | à l'arrivée d'un lot, à heure fixe, ou à la main | **à décider** |
+| Sortie | le Fiqual et son bilan, sur le stockage LS3 | en place ; livraison à définir |
 
-## Retour sur les objectifs {.smaller}
+::: notes
+La démo a montré les étapes 1 à 4 sur LS3 ; il ne manque que l'entrée (les images) pour une chaîne de bout en bout.
+:::
 
-| Objectif | Où on en est |
-|---|---|
-| Construire le Fiqual à partir des images | **fait** : 12 lots, bulletins et feuilles de logement |
-| Qualité similaire au PMQ | **cases : oui** (98 %) ; **manuscrit : pas encore** |
-| Maintenable | **oui pour la forme** : le PDF de l'année suffit ; **les consignes nouvelles : en cours** |
-| Exécutable | **oui** : Argo, reprise automatique |
-| Économe en calcul | découpe, cases et consignes de saisie **sans modèle d'IA** |
+## Ce qui reste à construire {.smaller}
+
+- **Récupérer les images depuis la source** : Applishare envisagé, à confirmer avec vous ; reste à définir le mode d'accès, la fréquence, et ce qui indique qu'un lot est complet
+- **Déclencher la chaîne** : à l'arrivée d'un lot, à heure fixe, ou à la main
+- **Livrer le Fiqual** : aujourd'hui déposé sur le stockage LS3 ; destinataire et format de livraison à définir
+- **Superviser** : qui suit les journaux et reçoit les alertes en cas d'échec
+
+::: {.callout-important title="À décider avec l'équipe RP"}
+La source et l'accès aux images, le mode de déclenchement, la livraison du Fiqual.
+:::
+
+## La maintenance chaque année {.smaller}
+
+| Ce qui change | Ce qu'on fait | État |
+|---|---|---|
+| Le questionnaire (modifié ou ajouté) | un script recalcule le masque à partir du PDF vierge et le vérifie sur les images du lot | **prêt** (essayé sur la feuille de logement 2027) |
+| Les consignes de saisie | un **fichier de consignes à part**, traduit à partir du document de consignes littéral ; le code ne fait que l'appliquer | **en réflexion** |
+| Les listes (prénoms, communes, pays…) | on dépose le nouveau fichier | prêt |
+
+- Objectif : un changement annuel **sans toucher au code**, **mesuré** sur les lots avant d'être activé
+
+::: notes
+Renvoie aux diapositives « Comment on change le masque chaque année » et « Quand une consigne change ». Question ouverte : la forme du fichier de consignes, et qui le traduit et le valide à partir du document littéral.
+:::
+
 
 # La suite
 
@@ -413,37 +447,9 @@ Les exemples se montrent en direct : le carnet d'exemples sur LS3 est à ouvrir 
 2. **Analyser les erreurs, et les requalifier** : à l'image, dire pour chaque écart qui a raison, la chaîne ou la saisie
 3. **Refaire les Fiqual** des 12 lots avec les règles de la commune
 4. **Entraîner d'autres modèles** de lecture
-5. **Choisir le lecteur** de l'écriture
+5. **Arbitrer le(s) modèle(s) et l'architecture globale** du pipeline
 6. Vérifier la prise en compte du **bulletin individuel 2027**, dès réception
 
-Les points 2 et 4 demandent les images : à faire avant le 31 décembre.
 
-## Ce dont nous avons besoin {.smaller}
+# Merci de votre attention
 
-| Quoi | Pour quoi |
-|---|---|
-| Le bulletin individuel 2027, en PDF vierge | vérifier que la chaîne s'y adapte, comme pour la feuille de logement |
-| Le dessin d'enregistrement du Fiqual 2027 | placer les colonnes des nouveaux formulaires |
-| Un deuxième avis pour mesurer la qualité sur un échantillon, et qui tranche quand la chaîne et la saisie diffèrent | requalifier les écarts |
-| Le quota du service de modèles | la durée de traitement d'une campagne |
-
-# Questions et échanges
-
-# Ressources
-
-## Modèles utilisés {.smaller}
-
-| Modèles | Usage |
-|---|---|
-| **Modèles internes de l'Insee** : gemma4, qwen3 | en premier ; gemma4 est le lecteur de la chaîne |
-| **Modèles entraînés sur nos données**, sur LS3 : TrOCR ajusté, un petit modèle de lecture | lecture de l'écriture, en test |
-| **Modèles externes**, via Eden AI | quelques essais de comparaison au début, sur des bulletins de test uniquement |
-
-## Liens utiles
-
-::: {.liens}
-- {{< fa brands github >}} [[**Dépôt GitHub**](https://github.com/InseeFrLab/mesure-qualite-rp)<br>InseeFrLab/mesure-qualite-rp : code, notebooks, documentation (mise à jour en cours)]{.lien}
-- {{< fa chart-line >}} [[**MLflow du projet**](https://projet-mesure-qualite-rp-mlflow.user.lab.sspcloud.fr/)<br>les essais sur les bulletins de test : paramètres, métriques, fichiers de résultats]{.lien}
-- {{< fa cloud >}} [[**SSP Cloud**](https://datalab.sspcloud.fr/)<br>les essais sur les bulletins de test]{.lien}
-- {{< fa server >}} [**LS3**<br>la chaîne, Argo Workflows et les douze lots réels]{.lien}
-:::
