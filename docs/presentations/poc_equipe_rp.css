@@ -1,0 +1,107 @@
+/* Présentation à l'équipe RP (17/12/2026) : compléments à point_etape_insee.css.
+   Le document est en slide-level 3 (# partie > ## étape > ### diapo) : on aligne
+   les diapos ### sur les diapos ## du thème insee-clair et on unifie les tailles. */
+
+/* --- Diapos ### : même titre et mêmes puces que les diapos ## du thème --- */
+.reveal .slides section.slide.level3 > h3 {
+  font-size: 1.6em;
+  font-weight: 700;
+  color: #000;
+  border-left: 0;
+  padding-left: 0;
+  margin-top: 6%;
+}
+.reveal .slides section.slide.level3 ul > li { list-style-type: "– "; color: #0f417a; }
+.reveal .slides section.slide.level3 ul ul > li { list-style-type: disc; }
+
+/* --- Diapos ## avec contenu : en slide-level 3, ce sont des diapos de titre que reveal
+   centre verticalement ; on les ancre en haut comme une diapo normale --- */
+.reveal .slides section.level2.title-slide:has(> :not(h2):not(aside)) { top: 0 !important; }
+
+/* --- Intercalaires d'étape (## sans contenu) : titre agrandi --- */
+.reveal .slides section.level2.title-slide:not(:has(> :not(h2):not(aside))) > h2 { font-size: 2em; margin-top: 0; }
+
+/* --- Numéros : seulement ceux des parties (01, 02…) dessinés par le thème --- */
+.reveal .slides section.level2 > h2 .header-section-number { display: none; }
+
+/* --- Une seule échelle de tailles, quelle que soit la diapo (base 34 px) --- */
+.reveal .slides section.slide.smaller { font-size: 1em; }
+.reveal .slides section.slide > p,
+.reveal .slides section.slide > ul,
+.reveal .slides section.slide > ol,
+.reveal .slides section.slide .column > p,
+.reveal .slides section.slide .column > ul,
+.reveal .slides section.slide .column > ol { font-size: 0.9em; }
+.reveal .slides section.slide > ul li,
+.reveal .slides section.slide > ol li { margin: 0.3em 0; }
+
+/* --- Tableaux : lisibles, alignés à gauche ; les colonnes de chiffres sont
+   alignées à droite dans le markdown (|---:|) --- */
+.reveal .slides section.slide table { font-size: 0.85em; }
+.reveal .slides table th:not(:first-child),
+.reveal .slides table td:not(:first-child) { text-align: left !important; }
+.reveal .slides table th[style*="right"],
+.reveal .slides table td[style*="right"] { text-align: right !important; }
+.reveal .slides table th[style*="center"],
+.reveal .slides table td[style*="center"] { text-align: center !important; }
+
+/* --- État des étapes : pastilles lisibles, sur une ligne --- */
+.reveal .slides .etats { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 14px; margin: 0.5em 0; }
+.reveal .slides .etats > div { text-align: center; }
+.reveal .slides .etat { font-size: 0.7em; }
+
+/* --- Chiffres clés --- */
+.reveal .slides .stat .l { font-size: 0.8em; }
+.reveal .slides .stat .d { font-size: 0.65em; }
+
+/* --- Images en colonnes : jamais sous le pied de page --- */
+.reveal .slides .column img { max-height: 760px; width: auto; max-width: 100%; display: block; margin: 0 auto; }
+
+/* --- Callouts sobres : fond pâle, barre de couleur à gauche, texte normal ---
+   (remplace les blocs pleins, pointillés et jaune vif de point_etape_insee.css) */
+/* sélecteur renforcé (.callout répété) pour passer devant les variantes pointillées de point_etape_insee.css */
+.reveal .slides section.slide div.callout.callout.callout {
+  --co-fond: #f2f7fd; --co-trait: #286ac7;
+  font-size: 0.9em;
+  margin: 0.6em 0;
+  background: var(--co-fond) !important;
+  border: 0 !important;
+  border-left: 6px solid var(--co-trait) !important;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.reveal .slides section.slide div.callout.callout.callout-important { --co-fond: #eef3fa; --co-trait: #0f417a; }
+.reveal .slides section.slide div.callout.callout.callout-caution,
+.reveal .slides section.slide div.callout.callout.callout-warning { --co-fond: #fdf8ec; --co-trait: #b87700; }
+.reveal .slides section.slide div.callout.callout.callout-tip { --co-fond: #eef7f2; --co-trait: #12583a; }
+
+.reveal .slides section.slide div.callout .callout-title {
+  display: block; background: transparent !important; border: 0; margin: 0; padding: 16px 26px 0 !important;
+}
+.reveal .slides section.slide div.callout .callout-title p {
+  margin: 0; font-size: 0.75em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  text-align: left; color: var(--co-trait) !important;
+}
+.reveal .slides section.slide div.callout .callout-content {
+  padding: 16px 26px !important; font-weight: 400 !important; line-height: 1.35; color: #1b2a3a !important; text-align: left;
+}
+.reveal .slides section.slide div.callout.callout-titled .callout-content { padding-top: 6px !important; }
+.reveal .slides section.slide div.callout .callout-content :is(p, li) { color: #1b2a3a !important; }
+.reveal .slides section.slide div.callout .callout-content strong { color: #0f417a; font-weight: 700; }
+
+/* listes dans les callouts : puces simples, sans boîtes encadrées */
+.reveal .slides section.slide div.callout ul {
+  display: block !important; margin: 0 !important; padding-left: 1.1em !important; list-style: none;
+}
+.reveal .slides section.slide div.callout li {
+  list-style-type: "– " !important; background: transparent !important; border: 0 !important; border-radius: 0;
+  padding: 0 !important; margin: 0.2em 0 !important; font-size: 1em !important; text-align: left !important;
+}
+.reveal .slides section.slide div.callout li::marker { content: "– "; color: var(--co-trait); }
+
+/* --- Sommaire : 4 cartes plus grandes, descendues vers le milieu de la diapo --- */
+.reveal #TOC ul { margin-top: 12%; gap: 3rem 2rem; justify-content: space-between; padding: 1rem 2%; }
+.reveal #TOC li { flex: 1 1 0; }
+.reveal #TOC li a { padding-top: 200px; font-size: 1.3em; line-height: 1.2; }
+.reveal #TOC li a::before { width: 115px; height: 162px; }
+.reveal #TOC li a::after { font-size: 11rem; left: 128px; top: 10px; }
