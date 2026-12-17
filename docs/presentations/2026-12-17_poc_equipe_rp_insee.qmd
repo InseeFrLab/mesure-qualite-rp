@@ -1,7 +1,13 @@
 ---
 title: "PMQ par IA"
 subtitle: "produire le Fiqual automatiquement"
-author: ""
+author:
+  - name: "Labosse Aline"
+    affiliation: "SERN"
+  - name: "Faris Azibert Alwali"
+    affiliation: "Prestataire"
+  - name: "Couralet Cédric"
+    affiliation: "SSPLab"
 date: "2026-12-17"
 lang: fr
 format:
